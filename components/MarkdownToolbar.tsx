@@ -20,7 +20,9 @@ import {
   FileCheck,
   Globe,
   Loader2,
+  Lock,
 } from 'lucide-react';
+import { togglePrivate } from '@shared/diary/private';
 
 interface MarkdownToolbarProps {
   textareaRef: React.RefObject<HTMLTextAreaElement | null>;
@@ -33,6 +35,9 @@ interface MarkdownToolbarProps {
   onPublishClick?: () => void;
   isPublished?: boolean;
   publishDisabled?: boolean;
+  // Offer the "private passage" button. Only for content whose public reader
+  // strips such passages, which today is the diary.
+  allowPrivate?: boolean;
 }
 
 export function MarkdownToolbar({
@@ -45,6 +50,7 @@ export function MarkdownToolbar({
   onPublishClick,
   isPublished,
   publishDisabled,
+  allowPrivate,
 }: MarkdownToolbarProps) {
   // Get current selection
   const getSelection = () => {
@@ -190,6 +196,18 @@ export function MarkdownToolbar({
     replaceSelection('\n\n---\n\n');
   };
 
+  const handlePrivate = () => {
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+
+    const edit = togglePrivate(content, textarea.selectionStart, textarea.selectionEnd);
+    onContentChange(edit.content);
+    setTimeout(() => {
+      textarea.focus();
+      textarea.setSelectionRange(edit.selectionStart, edit.selectionEnd);
+    }, 0);
+  };
+
   const ToolbarButton = ({
     onClick,
     icon: Icon,
@@ -244,6 +262,20 @@ export function MarkdownToolbar({
       {/* Code and dividers */}
       <ToolbarButton onClick={handleCodeBlock} icon={Code2} title="Code Block" />
       <ToolbarButton onClick={handleHorizontalRule} icon={Minus} title="Horizontal Rule" />
+
+      {allowPrivate && (
+        <>
+          <Divider />
+          <button
+            type="button"
+            onClick={handlePrivate}
+            className="p-2 text-amber-600 hover:text-amber-800 hover:bg-amber-50 rounded-md transition-colors"
+            title="Private: hide the selection (or this line) from the public site. Click inside a private passage to make it public again."
+          >
+            <Lock className="w-4 h-4" />
+          </button>
+        </>
+      )}
 
       {/* Spacer to push action buttons to the right */}
       <div className="flex-1" />

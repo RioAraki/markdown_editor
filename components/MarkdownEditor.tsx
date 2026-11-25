@@ -372,6 +372,7 @@ export function MarkdownEditor() {
         onPublishClick={() => setShowPublishDialog(true)}
         isPublished={publishStatus.isPublished}
         publishDisabled={!publishStatus.fileExists}
+        allowPrivate
       />
 
       {/* Editor */}
