@@ -7,11 +7,9 @@ import { MarkdownEditor } from "@/components/MarkdownEditor";
 import { MarkdownPreview } from "@/components/MarkdownPreview";
 import { ArchiveEditor } from "@/components/ArchiveEditor";
 import { ArchivePreview } from "@/components/ArchivePreview";
-import { TrainingEditor } from "@/components/TrainingEditor";
 import { InterviewEditor } from "@/components/InterviewEditor";
 import { OverviewPane } from "@/components/interview/OverviewPane";
 import { ArchiveProvider } from "@/contexts/ArchiveContext";
-import { TrainingProvider } from "@/contexts/TrainingContext";
 import { InterviewProvider } from "@/contexts/InterviewContext";
 import { TodoProvider } from "@/contexts/TodoContext";
 import { TodoEditor } from "@/components/TodoEditor";
@@ -41,7 +39,6 @@ export default function Home() {
     if (
       storedTab === 'diary' ||
       storedTab === 'archive' ||
-      storedTab === 'training' ||
       storedTab === 'interview'
     ) {
       setActiveTab(storedTab);
@@ -75,19 +72,15 @@ export default function Home() {
   } else if (activeTab === 'archive') {
     middle = <ArchiveEditor />;
     right = <ArchivePreview />;
-  } else if (activeTab === 'interview') {
+  } else {
     middle = prepView === 'todo' ? <TodoEditor /> : <InterviewEditor />;
     right = prepView === 'todo' ? <BacklogPane /> : <OverviewPane />;
-  } else {
-    middle = <TrainingEditor />;
-    right = undefined;
   }
 
   return (
     <ArchiveProvider>
-      <TrainingProvider>
-        <InterviewProvider>
-         <TodoProvider active={activeTab === 'interview' && prepView === 'todo'}>
+      <InterviewProvider>
+        <TodoProvider active={activeTab === 'interview' && prepView === 'todo'}>
           <ThreeColumnLayout
             left={
               <DiaryList
@@ -105,9 +98,8 @@ export default function Home() {
             onToggleLeft={toggleCollapsed}
           />
           <NoteDrawer />
-         </TodoProvider>
-        </InterviewProvider>
-      </TrainingProvider>
+        </TodoProvider>
+      </InterviewProvider>
     </ArchiveProvider>
   );
 }

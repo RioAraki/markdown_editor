@@ -49,7 +49,7 @@ import type { AttemptEntry } from './interview/AttemptHistory';
 import type { Resume } from '@shared/interview/resume';
 import type { StoryAnswer, StoryBank } from '@shared/interview/stories';
 import { parseStoryUnit } from '@shared/interview/stories';
-import { usePullToRefresh } from './training/usePullToRefresh';
+import { usePullToRefresh } from './interview/usePullToRefresh';
 
 const PTR_THRESHOLD = 60;
 

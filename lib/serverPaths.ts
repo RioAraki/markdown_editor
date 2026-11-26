@@ -74,12 +74,9 @@ export function resolveServerPaths(env: Environment = process.env, cwd = process
   const base = isolated ? root! : 'D:/diary/data';
   const get = (key: string, fallback: string) => path.resolve(cwd, env[key] || fallback);
   const interviewLog = get('INTERVIEW_LOG_PATH', path.join(base, 'interview/log'));
-  const trainingLog = get('TRAINING_LOG_PATH', path.join(base, 'training/log'));
   const interviewData = path.dirname(interviewLog);
   const paths = {
     diary: get('DIARY_DATA_PATH', path.join(base, 'diary')),
-    trainingLog,
-    trainingPlan: get('TRAINING_PLAN_PATH', path.join(path.dirname(trainingLog), 'plan.json')),
     interviewLog,
     interviewData,
     interviewPlan: get('INTERVIEW_PLAN_PATH', path.join(interviewData, 'plan.json')),

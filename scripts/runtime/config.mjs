@@ -30,7 +30,7 @@ export function loadProfile(profile, root = runtimeRoot()) {
   if (profile !== 'production') {
     const production = { ...process.env, ...readProfile('production', root) };
     const resolved = dataSources(production);
-    const sources = [...Object.values(resolved), path.dirname(resolved.TRAINING_LOG_PATH), path.dirname(resolved.INTERVIEW_LOG_PATH)];
+    const sources = [...Object.values(resolved), path.dirname(resolved.INTERVIEW_LOG_PATH)];
     if (!path.isAbsolute(values.EDITOR_DATA_ROOT)) throw new Error('Sandbox root must be absolute');
     const sandbox = physicalPath(path.resolve(values.EDITOR_DATA_ROOT));
     for (const source of sources) {
@@ -61,12 +61,9 @@ export function isWithin(root, file) {
 // A shared manifest of data sources drives backup and sandbox initialization.
 export function dataSources(env = {}) {
   const diary = env.DIARY_DATA_PATH || 'D:/diary/data/diary';
-  const training = env.TRAINING_LOG_PATH || 'D:/diary/data/training/log';
   const interview = env.INTERVIEW_LOG_PATH || 'D:/diary/data/interview/log';
   return {
     DIARY_DATA_PATH: diary,
-    TRAINING_LOG_PATH: training,
-    TRAINING_PLAN_PATH: env.TRAINING_PLAN_PATH || path.join(path.dirname(training), 'plan.json'),
     INTERVIEW_LOG_PATH: interview,
     INTERVIEW_PLAN_PATH: env.INTERVIEW_PLAN_PATH || path.join(path.dirname(interview), 'plan.json'),
     INTERVIEW_INVENTORY_PATH: env.INTERVIEW_INVENTORY_PATH || path.join(path.dirname(interview), 'inventory.json'),

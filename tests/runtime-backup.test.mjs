@@ -43,15 +43,15 @@ test('sandbox maps a renamed log and an external plan without overwriting defaul
   const { initializeSandbox } = await import('../scripts/runtime/backup.mjs');
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'editor-overrides-'));
   try {
-    const source = path.join(root, 'original/training');
+    const source = path.join(root, 'original/interview');
     await fs.mkdir(path.join(source, 'custom-log'), { recursive: true });
-    await fs.writeFile(path.join(source, 'custom-log/day.md'), 'training entry');
+    await fs.writeFile(path.join(source, 'custom-log/day.md'), 'interview entry');
     await fs.writeFile(path.join(source, 'plan.json'), 'default sibling');
     const external = path.join(root, 'custom-plan.json');
     await fs.writeFile(external, 'selected plan');
-    const profile = await initializeSandbox('candidate', root, { TRAINING_LOG_PATH: path.join(source, 'custom-log'), TRAINING_PLAN_PATH: external });
-    assert.equal(await fs.readFile(path.join(profile.TRAINING_LOG_PATH, 'day.md'), 'utf8'), 'training entry');
-    assert.equal(await fs.readFile(profile.TRAINING_PLAN_PATH, 'utf8'), 'selected plan');
-    assert.equal(await fs.readFile(path.join(profile.EDITOR_DATA_ROOT, 'diary/data/training/plan.json'), 'utf8'), 'default sibling');
+    const profile = await initializeSandbox('candidate', root, { INTERVIEW_LOG_PATH: path.join(source, 'custom-log'), INTERVIEW_PLAN_PATH: external });
+    assert.equal(await fs.readFile(path.join(profile.INTERVIEW_LOG_PATH, 'day.md'), 'utf8'), 'interview entry');
+    assert.equal(await fs.readFile(profile.INTERVIEW_PLAN_PATH, 'utf8'), 'selected plan');
+    assert.equal(await fs.readFile(path.join(profile.EDITOR_DATA_ROOT, 'diary/data/interview/plan.json'), 'utf8'), 'default sibling');
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });

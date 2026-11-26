@@ -41,12 +41,10 @@ function copyGroups(sources) {
   if (sources.DIARY_DATA_PATH) bindings.DIARY_DATA_PATH = 'diary/data/diary';
   add(sources.TODO_PATH, 'diary/data/todo');
   if (sources.TODO_PATH) bindings.TODO_PATH = 'diary/data/todo';
-  if (sources.TRAINING_LOG_PATH) add(path.dirname(sources.TRAINING_LOG_PATH), 'diary/data/training');
   if (sources.INTERVIEW_LOG_PATH) add(path.dirname(sources.INTERVIEW_LOG_PATH), 'diary/data/interview');
-  if (sources.TRAINING_LOG_PATH) bindings.TRAINING_LOG_PATH = path.join('diary/data/training', path.basename(sources.TRAINING_LOG_PATH));
   if (sources.INTERVIEW_LOG_PATH) bindings.INTERVIEW_LOG_PATH = path.join('diary/data/interview', path.basename(sources.INTERVIEW_LOG_PATH));
   const singles = {
-    TRAINING_PLAN_PATH: 'diary/data/training/plan.json', INTERVIEW_PLAN_PATH: 'diary/data/interview/plan.json',
+    INTERVIEW_PLAN_PATH: 'diary/data/interview/plan.json',
     INTERVIEW_INVENTORY_PATH: 'diary/data/interview/inventory.json', INTERVIEW_MASTERY_PATH: 'diary/data/interview/mastery.json',
     INTERVIEW_RECORDINGS_PATH: 'editor/recordings', LABELS_CONFIG_PATH: 'editor/labels.json', ARCHIVE_PATH: 'diary/data/archive',
     SHARE_TOKENS_PATH: 'diary/data/share-tokens.json', STEAM_EXPORT_PATH: 'diary/data/steam_export', STEAM_IMG_PATH: 'diary/steam_img', LEETCODE_REPO: 'leetcode',
@@ -106,10 +104,10 @@ export async function initializeSandbox(profile, root = runtimeRoot(), sources =
       manifest.push({ source, relative, files: await copyVerified(source, path.join(target, relative)) });
     }
   }
-  for (const dir of ['diary/data/diary', 'diary/data/training/log', 'diary/data/interview/log', 'diary/data/archive', 'diary/data/todo', 'diary/data/steam_export', 'diary/steam_img', 'editor/recordings', 'leetcode']) await fs.mkdir(path.join(target, dir), { recursive: true });
+  for (const dir of ['diary/data/diary', 'diary/data/interview/log', 'diary/data/archive', 'diary/data/todo', 'diary/data/steam_export', 'diary/steam_img', 'editor/recordings', 'leetcode']) await fs.mkdir(path.join(target, dir), { recursive: true });
   const env = {
     ...dataSources({
-      DIARY_DATA_PATH: path.join(target, 'diary/data/diary'), TRAINING_LOG_PATH: path.join(target, 'diary/data/training/log'),
+      DIARY_DATA_PATH: path.join(target, 'diary/data/diary'),
       INTERVIEW_LOG_PATH: path.join(target, 'diary/data/interview/log'), INTERVIEW_RECORDINGS_PATH: path.join(target, 'editor/recordings'),
       LABELS_CONFIG_PATH: path.join(target, 'editor/labels.json'), ARCHIVE_PATH: path.join(target, 'diary/data/archive'), TODO_PATH: path.join(target, 'diary/data/todo'),
       SHARE_TOKENS_PATH: path.join(target, 'diary/data/share-tokens.json'), STEAM_EXPORT_PATH: path.join(target, 'diary/data/steam_export'),

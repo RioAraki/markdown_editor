@@ -33,7 +33,7 @@ export async function runSmoke(base, { releaseId, mode = 'candidate', mutations 
   const assets = [...html.matchAll(/(?:src|href)="([^" ]+\.(?:js|css)(?:\?[^" ]*)?)"/g)].map(m => m[1].replaceAll('&amp;', '&'));
   for (const asset of new Set(assets.filter(a => a.startsWith('/_next/')))) await call(asset);
   const responses = {};
-  for (const url of ['/api/diaries', '/api/training', '/api/training/rotation', '/api/interview', '/api/interview/overview', '/api/interview/qbank', '/api/interview/blocks', '/api/interview/topics', '/api/interview/stories', '/api/interview/papers', '/api/interview/leetcode', '/api/labels', '/api/steam']) {
+  for (const url of ['/api/diaries', '/api/todo', '/api/interview', '/api/interview/overview', '/api/interview/qbank', '/api/interview/blocks', '/api/interview/topics', '/api/interview/stories', '/api/interview/papers', '/api/interview/leetcode', '/api/labels', '/api/steam']) {
     responses[url] = await (await call(url)).json();
   }
   if (!mutations) return { health, checks: results };

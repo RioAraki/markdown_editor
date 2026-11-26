@@ -19,10 +19,9 @@ import { AttemptHistory, AttemptEntry } from './AttemptHistory';
 /**
  * One checkbox of a task — and the record of what actually happened on it.
  *
- * This is the deliberate difference from the training log. There, tapping a set
- * means "did it" and that is the whole story. Here a slot is an hour of open-
- * ended work, so tapping opens a box asking what you did and how it went; the
- * status is a by-product of that answer, not the point of the interaction.
+ * A slot is an hour of open-ended work, not a set that is simply done or not.
+ * So tapping opens a box asking what you did and how it went; the status is a
+ * by-product of that answer, not the point of the interaction.
  */
 
 const GENERIC: { status: UnitStatus; label: string; tone: string; active: string }[] =

@@ -5,16 +5,15 @@ import { useDiaryContext } from '@/contexts/DiaryContext';
 import { getTodayDate } from '@/lib/dateUtils';
 import { Button } from './ui/Button';
 import { LoadingSpinner } from './ui/LoadingSpinner';
-import { Plus, BookOpen, ChevronLeft, ChevronRight, Archive, Dumbbell, ListTodo } from 'lucide-react';
+import { Plus, BookOpen, ChevronLeft, ChevronRight, Archive, ListTodo } from 'lucide-react';
 import { Calendar } from './Calendar';
 import { ArchiveList } from './ArchiveList';
-import { TrainingList } from './TrainingList';
 import { InterviewList } from './InterviewList';
 import { TodoList } from './TodoList';
 
 // 'interview' is the to-do tab. The key predates the to-do list and stays,
 // so the tab a browser remembered keeps working.
-export type SidebarTab = 'diary' | 'archive' | 'training' | 'interview';
+export type SidebarTab = 'diary' | 'archive' | 'interview';
 export type PrepView = 'todo' | 'leetcode';
 
 interface DiaryListProps {
@@ -95,13 +94,6 @@ export function DiaryList({
           onClick={() => onTabChange?.('archive')}
         />
         <CollapsedTab
-          icon={<Dumbbell className="w-5 h-5" />}
-          label="Training"
-          active={activeTab === 'training'}
-          activeColor="text-stone-900 bg-stone-100 border-l-stone-800"
-          onClick={() => onTabChange?.('training')}
-        />
-        <CollapsedTab
           icon={<ListTodo className="w-5 h-5" />}
           label="To-do"
           active={activeTab === 'interview'}
@@ -131,12 +123,6 @@ export function DiaryList({
                   Archive Zone
                 </>
               )}
-              {activeTab === 'training' && (
-                <>
-                  <Dumbbell className="w-5 h-5 mr-2 text-stone-700" />
-                  Training Log
-                </>
-              )}
               {activeTab === 'interview' && (
                 <>
                   <ListTodo className="w-5 h-5 mr-2 text-indigo-600" />
@@ -148,7 +134,6 @@ export function DiaryList({
               {activeTab === 'diary' &&
                 `${diaries.length} ${diaries.length === 1 ? 'entry' : 'entries'}`}
               {activeTab === 'archive' && 'Saved drafts'}
-              {activeTab === 'training' && 'Daily check-ins'}
               {activeTab === 'interview' && 'Daily list · long-term list'}
             </p>
           </div>
@@ -176,13 +161,6 @@ export function DiaryList({
             active={activeTab === 'archive'}
             activeColor="text-amber-700 bg-white border-amber-600"
             onClick={() => onTabChange?.('archive')}
-          />
-          <TabButton
-            icon={<Dumbbell className="w-4 h-4" />}
-            label="Training"
-            active={activeTab === 'training'}
-            activeColor="text-stone-900 bg-white border-stone-800"
-            onClick={() => onTabChange?.('training')}
           />
           <TabButton
             icon={<ListTodo className="w-4 h-4" />}
@@ -253,7 +231,6 @@ export function DiaryList({
           )
         )}
         {activeTab === 'archive' && <ArchiveList />}
-        {activeTab === 'training' && <TrainingList />}
         {activeTab === 'interview' && (
           <div className="flex h-full flex-col">
             <div className="flex border-b border-stone-200 bg-stone-50 p-1.5 text-xs">

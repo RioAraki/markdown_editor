@@ -35,7 +35,7 @@ for (const profile of ['development', 'candidate']) {
     }
   });
   test(`${profile} rejects every override escaping the sandbox`, () => {
-    for (const key of ['DIARY_DATA_PATH', 'TRAINING_LOG_PATH', 'TRAINING_PLAN_PATH',
+    for (const key of ['DIARY_DATA_PATH', 'TODO_PATH',
       'INTERVIEW_LOG_PATH', 'INTERVIEW_PLAN_PATH', 'INTERVIEW_INVENTORY_PATH',
       'INTERVIEW_MASTERY_PATH', 'INTERVIEW_RECORDINGS_PATH', 'LABELS_CONFIG_PATH',
       'STEAM_EXPORT_PATH', 'STEAM_IMG_PATH', 'ARCHIVE_PATH', 'SHARE_TOKENS_PATH', 'LEETCODE_REPO']) {
@@ -79,7 +79,7 @@ test('sync-repo is blocked before reading or writing data', () => inSandbox(asyn
 
 async function inSandbox(run) {
   const keys = ['EDITOR_PROFILE', 'EDITOR_DATA_ROOT', 'EDITOR_PRODUCTION_PATHS', 'EDITOR_ALLOW_EXTERNAL_WRITES',
-    'DIARY_DATA_PATH', 'TRAINING_LOG_PATH', 'TRAINING_PLAN_PATH', 'INTERVIEW_LOG_PATH',
+    'DIARY_DATA_PATH', 'TODO_PATH', 'INTERVIEW_LOG_PATH',
     'INTERVIEW_PLAN_PATH', 'INTERVIEW_INVENTORY_PATH', 'INTERVIEW_MASTERY_PATH',
     'INTERVIEW_RECORDINGS_PATH', 'LABELS_CONFIG_PATH', 'STEAM_EXPORT_PATH',
     'STEAM_IMG_PATH', 'ARCHIVE_PATH', 'SHARE_TOKENS_PATH', 'LEETCODE_REPO'];
@@ -144,15 +144,15 @@ test('external-write opt-out blocks publication against non-isolated profiles', 
   assert.equal((await route.POST(req('POST', { date: '2026-09-15', tokenId: 'disabled-token' }))).status, 403);
   assert.equal(fs.readFileSync(p.shareTokens, 'utf8'), before);
 }));
-test('diary, training and recordings persist inside a candidate after module reload', () => inSandbox(async (p, load) => {
+test('diary, to-do and recordings persist inside a candidate after module reload', () => inSandbox(async (p, load) => {
   const diary = load(path.resolve('lib/diaryFileSystem.ts'));
   const filename = await diary.writeDiaryFile('2026-09-16', 'copy diary');
   assert.equal(fs.readFileSync(path.join(p.diary, filename), 'utf8'), 'copy diary');
   assert.equal(await makeLoader()(path.resolve('lib/diaryFileSystem.ts')).readDiaryFile('2026-09-16'), 'copy diary');
-  const training = load(path.resolve('lib/trainingFileSystem.ts'));
-  fs.mkdirSync(p.trainingLog, { recursive: true });
-  await training.createTrainingDay('2026-09-16', 'copy training');
-  assert.equal(await makeLoader()(path.resolve('lib/trainingFileSystem.ts')).readTrainingDay('2026-09-16'), 'copy training');
+  const todo = load(path.resolve('lib/todoFileSystem.ts'));
+  await todo.writeDay('2026-09-16', { tasks: [{ text: 'copy todo', mark: 'open', priority: 'mid', children: [] }], notes: [] });
+  assert.match(fs.readFileSync(path.join(p.todo, '2026-09-16.md'), 'utf8'), /- \[ \] copy todo/);
+  assert.equal((await makeLoader()(path.resolve('lib/todoFileSystem.ts')).readDay('2026-09-16')).tasks[0].text, 'copy todo');
   const recordings = load(path.resolve('lib/interviewRecordings.ts'));
   const saved = await recordings.saveRecording('behavioral:copy-test', Buffer.from('copy audio'), 'audio/webm', 1);
   const fresh = makeLoader()(path.resolve('lib/interviewRecordings.ts'));

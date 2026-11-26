@@ -110,7 +110,7 @@ for (const sync of [false, true]) {
 async function isolated(run) {
   const dir = fs.mkdtempSync(path.join(root, 'routes-'));
   const paths = {
-    DIARY_DATA_PATH: 'diary', TRAINING_LOG_PATH: 'training/log', TRAINING_PLAN_PATH: 'training/plan.json',
+    DIARY_DATA_PATH: 'diary',
     INTERVIEW_LOG_PATH: 'interview/log', INTERVIEW_PLAN_PATH: 'interview/plan.json',
     INTERVIEW_INVENTORY_PATH: 'interview/inventory.json', INTERVIEW_MASTERY_PATH: 'interview/mastery.json',
     INTERVIEW_RECORDINGS_PATH: 'recordings', LABELS_CONFIG_PATH: 'labels.json', ARCHIVE_PATH: 'archive',
@@ -126,7 +126,7 @@ async function isolated(run) {
   } }
 }
 const request = (method, body) => new Request('http://localhost/api/test', { method, body: JSON.stringify(body) });
-for (const kind of ['diary', 'training', 'interview', 'labels', 'leetcode', 'sync-repo', 'publish', 'unpublish']) {
+for (const kind of ['diary', 'interview', 'labels', 'leetcode', 'sync-repo', 'publish', 'unpublish']) {
   test(`${kind} save keeps old bytes when atomic replacement fails`, () => isolated(async (dir, loader) => {
     let file, save, route = false;
     const seed = (name, bytes) => {
@@ -135,10 +135,10 @@ for (const kind of ['diary', 'training', 'interview', 'labels', 'leetcode', 'syn
       fs.writeFileSync(target, bytes);
       return target;
     };
-    if (['diary', 'training', 'interview'].includes(kind)) {
+    if (['diary', 'interview'].includes(kind)) {
       file = seed(`${kind}${kind === 'diary' ? '' : '/log'}/2026-09-15${kind === 'diary' ? '_public' : ''}.md`, 'old bytes');
       const mod = loader(path.resolve(`lib/${kind}FileSystem.ts`));
-      const method = { diary: 'writeDiaryFile', training: 'writeTrainingDay', interview: 'writeInterviewDay' }[kind];
+      const method = { diary: 'writeDiaryFile', interview: 'writeInterviewDay' }[kind];
       save = () => mod[method]('2026-09-15', 'new bytes');
     } else if (kind === 'labels') {
       file = seed('labels.json', '[]');
