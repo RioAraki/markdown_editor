@@ -13,13 +13,21 @@ import { OverviewPane } from "@/components/interview/OverviewPane";
 import { ArchiveProvider } from "@/contexts/ArchiveContext";
 import { TrainingProvider } from "@/contexts/TrainingContext";
 import { InterviewProvider } from "@/contexts/InterviewContext";
+import { TodoProvider } from "@/contexts/TodoContext";
+import { TodoEditor } from "@/components/TodoEditor";
+import { BacklogPane } from "@/components/todo/BacklogPane";
+import type { PrepView } from "@/components/DiaryList";
 
 const SIDEBAR_COLLAPSED_KEY = 'diary-sidebar-collapsed';
 const ACTIVE_TAB_KEY = 'sidebar-active-tab';
+const PREP_VIEW_KEY = 'prep-view';
 
 export default function Home() {
   const [collapsed, setCollapsed] = useState(false);
   const [activeTab, setActiveTab] = useState<SidebarTab>('diary');
+  // The tab that used to be interview prep is a to-do list now; LeetCode
+  // practice is what remains of the old page, one switch away.
+  const [prepView, setPrepView] = useState<PrepView>('todo');
 
   useEffect(() => {
     const storedCollapsed = localStorage.getItem(SIDEBAR_COLLAPSED_KEY);
@@ -37,6 +45,7 @@ export default function Home() {
     ) {
       setActiveTab(storedTab);
     }
+    if (localStorage.getItem(PREP_VIEW_KEY) === 'leetcode') setPrepView('leetcode');
   }, []);
 
   const toggleCollapsed = useCallback(() => {
@@ -52,6 +61,11 @@ export default function Home() {
     localStorage.setItem(ACTIVE_TAB_KEY, tab);
   }, []);
 
+  const handlePrepViewChange = useCallback((view: PrepView) => {
+    setPrepView(view);
+    localStorage.setItem(PREP_VIEW_KEY, view);
+  }, []);
+
   let middle: React.ReactNode;
   let right: React.ReactNode | undefined;
   if (activeTab === 'diary') {
@@ -61,8 +75,8 @@ export default function Home() {
     middle = <ArchiveEditor />;
     right = <ArchivePreview />;
   } else if (activeTab === 'interview') {
-    middle = <InterviewEditor />;
-    right = <OverviewPane />;
+    middle = prepView === 'todo' ? <TodoEditor /> : <InterviewEditor />;
+    right = prepView === 'todo' ? <BacklogPane /> : <OverviewPane />;
   } else {
     middle = <TrainingEditor />;
     right = undefined;
@@ -72,6 +86,7 @@ export default function Home() {
     <ArchiveProvider>
       <TrainingProvider>
         <InterviewProvider>
+         <TodoProvider active={activeTab === 'interview' && prepView === 'todo'}>
           <ThreeColumnLayout
             left={
               <DiaryList
@@ -79,6 +94,8 @@ export default function Home() {
                 onToggleCollapsed={toggleCollapsed}
                 activeTab={activeTab}
                 onTabChange={handleTabChange}
+                prepView={prepView}
+                onPrepViewChange={handlePrepViewChange}
               />
             }
             middle={middle}
@@ -86,6 +103,7 @@ export default function Home() {
             leftCollapsed={collapsed}
             onToggleLeft={toggleCollapsed}
           />
+         </TodoProvider>
         </InterviewProvider>
       </TrainingProvider>
     </ArchiveProvider>

@@ -5,19 +5,25 @@ import { useDiaryContext } from '@/contexts/DiaryContext';
 import { getTodayDate } from '@/lib/dateUtils';
 import { Button } from './ui/Button';
 import { LoadingSpinner } from './ui/LoadingSpinner';
-import { Plus, BookOpen, ChevronLeft, ChevronRight, Archive, Dumbbell, Target } from 'lucide-react';
+import { Plus, BookOpen, ChevronLeft, ChevronRight, Archive, Dumbbell, ListTodo } from 'lucide-react';
 import { Calendar } from './Calendar';
 import { ArchiveList } from './ArchiveList';
 import { TrainingList } from './TrainingList';
 import { InterviewList } from './InterviewList';
+import { TodoList } from './TodoList';
 
+// 'interview' is the to-do tab. The key predates the to-do list and stays,
+// so the tab a browser remembered keeps working.
 export type SidebarTab = 'diary' | 'archive' | 'training' | 'interview';
+export type PrepView = 'todo' | 'leetcode';
 
 interface DiaryListProps {
   collapsed?: boolean;
   onToggleCollapsed?: () => void;
   activeTab?: SidebarTab;
   onTabChange?: (tab: SidebarTab) => void;
+  prepView?: PrepView;
+  onPrepViewChange?: (view: PrepView) => void;
 }
 
 export function DiaryList({
@@ -25,6 +31,8 @@ export function DiaryList({
   onToggleCollapsed,
   activeTab = 'diary',
   onTabChange,
+  prepView = 'todo',
+  onPrepViewChange,
 }: DiaryListProps = {}) {
   const {
     diaries,
@@ -94,8 +102,8 @@ export function DiaryList({
           onClick={() => onTabChange?.('training')}
         />
         <CollapsedTab
-          icon={<Target className="w-5 h-5" />}
-          label="Interview"
+          icon={<ListTodo className="w-5 h-5" />}
+          label="To-do"
           active={activeTab === 'interview'}
           activeColor="text-indigo-700 bg-indigo-50 border-l-indigo-600"
           onClick={() => onTabChange?.('interview')}
@@ -131,8 +139,8 @@ export function DiaryList({
               )}
               {activeTab === 'interview' && (
                 <>
-                  <Target className="w-5 h-5 mr-2 text-indigo-600" />
-                  Interview Prep
+                  <ListTodo className="w-5 h-5 mr-2 text-indigo-600" />
+                  To-do
                 </>
               )}
             </h2>
@@ -141,7 +149,7 @@ export function DiaryList({
                 `${diaries.length} ${diaries.length === 1 ? 'entry' : 'entries'}`}
               {activeTab === 'archive' && 'Saved drafts'}
               {activeTab === 'training' && 'Daily check-ins'}
-              {activeTab === 'interview' && '12-week job hunt plan'}
+              {activeTab === 'interview' && 'Daily list · long-term list'}
             </p>
           </div>
           <button
@@ -177,8 +185,8 @@ export function DiaryList({
             onClick={() => onTabChange?.('training')}
           />
           <TabButton
-            icon={<Target className="w-4 h-4" />}
-            label="Prep"
+            icon={<ListTodo className="w-4 h-4" />}
+            label="To-do"
             active={activeTab === 'interview'}
             activeColor="text-indigo-700 bg-white border-indigo-600"
             onClick={() => onTabChange?.('interview')}
@@ -246,7 +254,25 @@ export function DiaryList({
         )}
         {activeTab === 'archive' && <ArchiveList />}
         {activeTab === 'training' && <TrainingList />}
-        {activeTab === 'interview' && <InterviewList />}
+        {activeTab === 'interview' && (
+          <div className="flex h-full flex-col">
+            <div className="flex border-b border-stone-200 bg-stone-50 p-1.5 text-xs">
+              {([['todo', 'To-do'], ['leetcode', '刷题']] as const).map(([view, label]) => (
+                <button
+                  key={view}
+                  onClick={() => onPrepViewChange?.(view)}
+                  aria-pressed={prepView === view}
+                  className={`flex-1 rounded px-2 py-1 font-medium transition-colors ${
+                    prepView === view ? 'bg-white text-indigo-700 shadow-sm' : 'text-stone-500 hover:text-stone-800'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="min-h-0 flex-1">{prepView === 'todo' ? <TodoList /> : <InterviewList />}</div>
+          </div>
+        )}
       </div>
     </div>
   );

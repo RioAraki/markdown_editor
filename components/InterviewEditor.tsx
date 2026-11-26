@@ -1,4 +1,5 @@
 'use client';
+import { SHOW_RETIRED_PREP } from '@/lib/prepScope';
 import { depthQuestionId } from '@/lib/depthQuestions';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -327,7 +328,7 @@ export function InterviewEditor() {
         <div>
           <h2 className="text-lg font-semibold text-stone-900 flex items-center">
             <Target className="w-5 h-5 mr-2 text-indigo-600" />
-            Interview Prep
+            刷题
           </h2>
           <p className="text-xs text-stone-500 mt-0.5">
             {selectedDate === today ? `今天 ${today}` : `${selectedDate}（回看）`}
@@ -456,11 +457,13 @@ export function InterviewEditor() {
             )}
             {/* Below the day, not inside it: these are read back on their own
                 schedule, not as part of what today is for. */}
-            <ArchivedMaterials
-              days={days}
-              paperIds={paperIds}
-              onOpenPaper={setOpenPaper}
-            />
+            {SHOW_RETIRED_PREP && (
+              <ArchivedMaterials
+                days={days}
+                paperIds={paperIds}
+                onOpenPaper={setOpenPaper}
+              />
+            )}
             <div className="h-[40vh]" />
           </div>
         </div>

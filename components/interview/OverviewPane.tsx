@@ -1,5 +1,6 @@
 'use client';
 
+import { SHOW_RETIRED_PREP } from '@/lib/prepScope';
 import { useEffect, useMemo, useState } from 'react';
 import { Loader2, RefreshCw } from 'lucide-react';
 import OverviewPanel from '@shared/interview/ui/OverviewPanel';
@@ -234,7 +235,7 @@ export function OverviewPane() {
 
         <AbilityPanel />
 
-        <details
+        {SHOW_RETIRED_PREP && <details
           className="rounded-lg border border-stone-200 bg-white"
           onToggle={e => setShowFullPlan(e.currentTarget.open)}
         >
@@ -299,7 +300,7 @@ export function OverviewPane() {
               />
             </div>
           )}
-        </details>
+        </details>}
       </div>
     </div>
   );
