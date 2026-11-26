@@ -10,6 +10,7 @@ import {
   ArchiveFrontmatter,
 } from '@/lib/archiveUtils';
 import { ArchiveItem } from '../route';
+import { renameNoteLinks } from '@/lib/todoFileSystem';
 
 const ARCHIVE_DIR = resolveServerPaths().archive;
 
@@ -107,6 +108,8 @@ export async function PUT(
     // Delete old file if renamed
     if (newFilePath !== currentFilePath) {
       fs.unlinkSync(currentFilePath);
+      // To-do tasks point at documents by this id.
+      await renameNoteLinks(id, newId);
     }
 
     const archive: ArchiveItem = {

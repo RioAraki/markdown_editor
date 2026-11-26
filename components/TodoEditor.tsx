@@ -6,6 +6,7 @@ import { useTodo } from '@/contexts/TodoContext';
 import { dayHeading, daysBetween, progress } from '@/lib/todo';
 import { TaskTree, type PriorityFilter } from './todo/TaskTree';
 import { BacklogPane } from './todo/BacklogPane';
+import { useTaskNotes } from './todo/useTaskNotes';
 
 const FILTERS: { key: PriorityFilter; label: string }[] = [
   { key: 'all', label: '全部' },
@@ -24,6 +25,7 @@ function shiftDate(date: string, days: number): string {
 export function TodoEditor() {
   const { today, selectedDate, selectDate, day, changeDay, isLoading, isSaving, error } = useTodo();
   const [filter, setFilter] = useState<PriorityFilter>('all');
+  const notes = useTaskNotes('day');
 
   const counts = progress(day.tasks);
   const total = counts.done + counts.open + counts.forwarded;
@@ -98,6 +100,7 @@ export function TodoEditor() {
               variant="day"
               viewDate={selectedDate}
               filter={filter}
+              notes={notes}
               emptyHint={filter === 'all' ? '这一天还没有任务。' : '没有这个优先级的任务。'}
             />
             {/* The right-hand pane is hidden below the lg breakpoint, so the long-term list moves here. */}
@@ -109,7 +112,7 @@ export function TodoEditor() {
       </div>
 
       <div className="border-t border-stone-200 bg-stone-50 px-4 py-1.5 text-xs text-stone-400">
-        回车新建 · Tab 缩进为子任务 · Shift+Tab 提级 · Alt+↑↓ 移动 · 最多 {4} 级
+        回车新建 · Tab 缩进为子任务 · Shift+Tab 提级 · Alt+↑↓ 移动 · 最多 {4} 级 · 文档图标可挂长文
       </div>
     </div>
   );

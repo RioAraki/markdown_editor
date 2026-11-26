@@ -16,6 +16,7 @@ import { InterviewProvider } from "@/contexts/InterviewContext";
 import { TodoProvider } from "@/contexts/TodoContext";
 import { TodoEditor } from "@/components/TodoEditor";
 import { BacklogPane } from "@/components/todo/BacklogPane";
+import { NoteDrawer } from "@/components/todo/NoteDrawer";
 import type { PrepView } from "@/components/DiaryList";
 
 const SIDEBAR_COLLAPSED_KEY = 'diary-sidebar-collapsed';
@@ -103,6 +104,7 @@ export default function Home() {
             leftCollapsed={collapsed}
             onToggleLeft={toggleCollapsed}
           />
+          <NoteDrawer />
          </TodoProvider>
         </InterviewProvider>
       </TrainingProvider>

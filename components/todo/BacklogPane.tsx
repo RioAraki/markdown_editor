@@ -4,6 +4,7 @@ import React from 'react';
 import { Telescope } from 'lucide-react';
 import { useTodo } from '@/contexts/TodoContext';
 import { TaskTree } from './TaskTree';
+import { useTaskNotes } from './useTaskNotes';
 
 /**
  * The long-term list: things worth doing that belong to no particular day.
@@ -11,6 +12,7 @@ import { TaskTree } from './TaskTree';
  */
 export function BacklogPane({ embedded = false }: { embedded?: boolean }) {
   const { backlog, changeBacklog, pull, isLoading } = useTodo();
+  const notes = useTaskNotes('backlog');
 
   return (
     <div className={embedded ? 'rounded-lg border border-amber-200 bg-amber-50/40' : 'flex h-full flex-col bg-amber-50/30'}>
@@ -28,6 +30,7 @@ export function BacklogPane({ embedded = false }: { embedded?: boolean }) {
             onChange={changeBacklog}
             variant="backlog"
             onPull={pull}
+            notes={notes}
             emptyHint="还没有长期想做的事。"
           />
         )}

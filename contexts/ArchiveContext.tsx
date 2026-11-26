@@ -23,6 +23,8 @@ interface ArchiveContextType {
   createNewArchive: (title: string) => Promise<void>;
   deleteArchive: (id: string) => Promise<void>;
   saveNow: () => Promise<void>;
+  /** Re-read from disk after documents were created or edited elsewhere, e.g. from a to-do task. */
+  reload: () => Promise<void>;
 }
 
 const ArchiveContext = createContext<ArchiveContextType | undefined>(undefined);
@@ -56,6 +58,20 @@ export function ArchiveProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     fetchArchives();
   }, [fetchArchives]);
+
+  // Unlike the first load, this also refreshes the document open in the
+  // Archive tab, so a stale copy there cannot overwrite the newer text.
+  const reload = useCallback(async () => {
+    const response = await fetch('/api/archive');
+    if (!response.ok) return;
+    const data: { archives: ArchiveItem[] } = await response.json();
+    setArchives(data.archives);
+    if (selectedArchive) {
+      const fresh = data.archives.find(a => a.id === selectedArchive.id) ?? null;
+      setSelectedArchive(fresh);
+      setCurrentContent(fresh?.content ?? '');
+    }
+  }, [selectedArchive]);
 
   // Select archive
   const selectArchive = useCallback((id: string) => {
@@ -202,6 +218,7 @@ export function ArchiveProvider({ children }: { children: React.ReactNode }) {
     createNewArchive,
     deleteArchive,
     saveNow,
+    reload,
   };
 
   return (

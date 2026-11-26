@@ -14,7 +14,8 @@
  *       - [>] Rehearse the resume walk-through <!-- since:2026-11-24 -->
  *
  * `[>]` is a task that was not finished that day and moved on to a later one.
- * Everything a line needs beyond its text sits in the trailing comment.
+ * Everything a line needs beyond its text sits in the trailing comment,
+ * including `note:<archive id>` for each long document attached to the task.
  */
 
 export type Priority = 'high' | 'mid' | 'low';
@@ -35,6 +36,8 @@ export interface Task {
   since?: string;
   /** Long-term list only: a copy is on a day's list and not finished yet. */
   active?: boolean;
+  /** Ids of archive documents attached to this task, e.g. a job description. */
+  notes?: string[];
 }
 
 export interface TodoDoc {
@@ -52,6 +55,11 @@ const MARK_CHAR: Record<Mark, string> = { open: ' ', done: 'x', forwarded: '>' }
 const LINE = /^(\s*)[-*]\s+\[([ xX>])\]\s?(.*)$/;
 const META = /\s*<!--(.*?)-->\s*$/;
 const PRIORITY = /(?:^|\s)!(high|mid|low)\s*$/i;
+
+// An archive id is a filename. It goes into the comment as it is unless it
+// holds something that would break the comment apart.
+const encodeNoteId = (id: string) => (/[\s<>%]|--/.test(id) ? encodeURIComponent(id).replace(/-/g, '%2D') : id);
+const decodeNoteId = (raw: string) => { try { return decodeURIComponent(raw); } catch { return raw; } };
 
 export const newTask = (text = '', priority: Priority = 'mid'): Task => ({ text, mark: 'open', priority, children: [] });
 
@@ -82,6 +90,7 @@ export function parseTodo(markdown: string): TodoDoc {
       for (const word of meta[1].trim().split(/\s+/)) {
         const [key, value] = word.split(':');
         if (key === 'active') task.active = true;
+        else if (key === 'note' && value) task.notes = [...(task.notes ?? []), decodeNoteId(word.slice(5))];
         else if (value && (key === 'id' || key === 'from' || key === 'since')) task[key] = value;
       }
     }
@@ -117,6 +126,7 @@ export function serializeTodo(doc: TodoDoc, heading: string): string {
       task.from && `from:${task.from}`,
       task.since && `since:${task.since}`,
       task.active && 'active',
+      ...(task.notes ?? []).map((id) => `note:${encodeNoteId(id)}`),
     ].filter(Boolean);
     const text = task.text.replace(/<!--|-->/g, '').replace(/\s+/g, ' ').trim();
     lines.push(
@@ -324,7 +334,7 @@ export function pullFromBacklog(backlog: Task[], path: Path, day: Task[]): { bac
     return { ...task, id, children, active: top ? true : task.active };
   };
   const toDay = (task: Task): Task => ({
-    text: task.text, priority: task.priority, mark: 'open', from: task.id,
+    text: task.text, priority: task.priority, mark: 'open', from: task.id, notes: task.notes,
     children: task.children.filter((c) => statusOf(c) !== 'done').map(toDay),
   });
 
@@ -386,4 +396,30 @@ export function unlinkBacklog(backlog: Task[], removed: Task): Task[] {
   if (!ids.size) return backlog;
   const clear = (task: Task): Task => ({ ...task, active: task.id && ids.has(task.id) ? false : task.active, children: task.children.map(clear) });
   return backlog.map(clear);
+}
+
+// ---------------------------------------------------------------- Documents
+
+export function attachNote(tasks: Task[], path: Path, id: string): Task[] {
+  return updateTask(tasks, path, (task) => ((task.notes ?? []).includes(id) ? task : { ...task, notes: [...(task.notes ?? []), id] }));
+}
+
+export function detachNote(tasks: Task[], path: Path, id: string): Task[] {
+  return updateTask(tasks, path, (task) => {
+    const notes = (task.notes ?? []).filter((n) => n !== id);
+    return { ...task, notes: notes.length ? notes : undefined };
+  });
+}
+
+/** An archive document was renamed, which changes its id everywhere it is attached. */
+export function renameNote(tasks: Task[], from: string, to: string): Task[] {
+  let changed = false;
+  const walk = (task: Task): Task => {
+    const children = task.children.map(walk);
+    if (!task.notes?.includes(from)) return children === task.children ? task : { ...task, children };
+    changed = true;
+    return { ...task, children, notes: [...new Set(task.notes.map((n) => (n === from ? to : n)))] };
+  };
+  const next = tasks.map(walk);
+  return changed ? next : tasks;
 }

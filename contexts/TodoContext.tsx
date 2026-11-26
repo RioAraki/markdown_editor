@@ -3,11 +3,21 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { getTodayDate } from '@/lib/dateUtils';
 import {
-  progress, pullFromBacklog, syncBacklog, syncDayFromBacklog, unlinkBacklog,
+  attachNote, detachNote, progress, pullFromBacklog, renameNote, syncBacklog, syncDayFromBacklog, unlinkBacklog,
   type Path, type Progress, type Task, type TodoDoc,
 } from '@/lib/todo';
 
 interface DaySummary extends Progress { date: string }
+
+export type ListName = 'day' | 'backlog';
+
+/** The document drawer: which task it was opened from, and which document. */
+export interface NoteView {
+  list: ListName;
+  path: Path;
+  /** null while the user is still choosing or creating the document. */
+  id: string | null;
+}
 
 interface TodoContextValue {
   today: string;
@@ -24,6 +34,17 @@ interface TodoContextValue {
   changeBacklog: (tasks: Task[]) => void;
   /** Put a long-term task on the day being shown. */
   pull: (path: Path) => void;
+
+  noteView: NoteView | null;
+  /** Open a document attached to a task, or with no id, the chooser for attaching one. */
+  openNote: (list: ListName, path: Path, id?: string) => void;
+  closeNote: () => void;
+  /** Attach a document to the task the drawer was opened from, and show it. */
+  attachToOpenTask: (id: string) => void;
+  /** Take the open document off its task. The document itself stays in the archive. */
+  detachOpenNote: () => void;
+  /** The open document was renamed, so its id changed. */
+  renameOpenNote: (to: string) => void;
 }
 
 const EMPTY: TodoDoc = { tasks: [], notes: [] };
@@ -146,11 +167,45 @@ export function TodoProvider({ children, active }: { children: React.ReactNode; 
     applyDay({ ...day, tasks: result.day });
   }, [applyBacklog, applyDay, backlog, day]);
 
+  const [noteView, setNoteView] = useState<NoteView | null>(null);
+  const openNote = useCallback((list: ListName, path: Path, id?: string) => setNoteView({ list, path, id: id ?? null }), []);
+  const closeNote = useCallback(() => setNoteView(null), []);
+
+  const attachToOpenTask = useCallback((id: string) => {
+    if (!noteView) return;
+    if (noteView.list === 'day') applyDay({ ...day, tasks: attachNote(day.tasks, noteView.path, id) });
+    else applyBacklog({ ...backlog, tasks: attachNote(backlog.tasks, noteView.path, id) });
+    setNoteView({ ...noteView, id });
+  }, [applyBacklog, applyDay, backlog, day, noteView]);
+
+  const detachOpenNote = useCallback(() => {
+    if (!noteView?.id) return;
+    if (noteView.list === 'day') applyDay({ ...day, tasks: detachNote(day.tasks, noteView.path, noteView.id) });
+    else applyBacklog({ ...backlog, tasks: detachNote(backlog.tasks, noteView.path, noteView.id) });
+    setNoteView(null);
+  }, [applyBacklog, applyDay, backlog, day, noteView]);
+
+  // The server follows a rename through the files; this keeps what is on
+  // screen in step, so the next save does not write the old id back.
+  const renameOpenNote = useCallback((to: string) => {
+    if (!noteView?.id || noteView.id === to) return;
+    const dayTasks = renameNote(day.tasks, noteView.id, to);
+    const backlogTasks = renameNote(backlog.tasks, noteView.id, to);
+    if (dayTasks !== day.tasks) applyDay({ ...day, tasks: dayTasks });
+    if (backlogTasks !== backlog.tasks) applyBacklog({ ...backlog, tasks: backlogTasks });
+    setNoteView({ ...noteView, id: to });
+  }, [applyBacklog, applyDay, backlog, day, noteView]);
+
+  // A drawer left open would point at a task of the day that was on screen.
+  useEffect(() => { setNoteView(null); }, [selectedDate, active]);
+
   const value = useMemo<TodoContextValue>(() => ({
     today, selectedDate, selectDate: setSelectedDate, days, day, backlog,
     isLoading: loadedDate !== selectedDate, isSaving: pendingSaves > 0, error,
     changeDay, changeBacklog, pull,
-  }), [today, selectedDate, days, day, backlog, loadedDate, pendingSaves, error, changeDay, changeBacklog, pull]);
+    noteView, openNote, closeNote, attachToOpenTask, detachOpenNote, renameOpenNote,
+  }), [today, selectedDate, days, day, backlog, loadedDate, pendingSaves, error, changeDay, changeBacklog, pull,
+    noteView, openNote, closeNote, attachToOpenTask, detachOpenNote, renameOpenNote]);
 
   return <TodoContext.Provider value={value}>{children}</TodoContext.Provider>;
 }

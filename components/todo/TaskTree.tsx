@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import TextareaAutosize from 'react-textarea-autosize';
-import { ArrowLeft, ArrowRight, Check, GripVertical, Plus, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, FileText, GripVertical, Plus, X } from 'lucide-react';
 import {
   MAX_DEPTH, addChild, daysBetween, indent, insertAfter, moveBefore, newTask, outdent, removeTask,
   statusOf, taskAt, toggle, updateTask, type Path, type Priority, type Task,
@@ -27,6 +27,12 @@ interface TaskTreeProps {
   onPull?: (path: Path) => void;
   filter?: PriorityFilter;
   emptyHint: string;
+  /** Long documents attached to tasks: how to name one, open one, and attach another. */
+  notes?: {
+    titleOf: (id: string) => string | undefined;
+    onOpen: (path: Path, id: string) => void;
+    onAttach: (path: Path) => void;
+  };
 }
 
 const matches = (task: Task, filter: PriorityFilter): boolean =>
@@ -37,7 +43,7 @@ const leafCount = (task: Task): [number, number] =>
     ? task.children.map(leafCount).reduce((a, b) => [a[0] + b[0], a[1] + b[1]], [0, 0])
     : [task.mark === 'done' ? 1 : 0, 1];
 
-export function TaskTree({ tasks, onChange, variant, viewDate, onPull, filter = 'all', emptyHint }: TaskTreeProps) {
+export function TaskTree({ tasks, onChange, variant, viewDate, onPull, filter = 'all', emptyHint, notes }: TaskTreeProps) {
   const root = useRef<HTMLDivElement>(null);
   const [focusPath, setFocusPath] = useState<string | null>(null);
   const [dragging, setDragging] = useState<Path | null>(null);
@@ -162,12 +168,40 @@ export function TaskTree({ tasks, onChange, variant, viewDate, onPull, filter = 
                 {task.active && status !== 'done' && <span className="text-indigo-600">进行中</span>}
               </div>
             )}
+            {notes && (task.notes?.length ?? 0) > 0 && (
+              <div className="mt-0.5 flex flex-wrap gap-1">
+                {task.notes!.map((id) => {
+                  const title = notes.titleOf(id);
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => notes.onOpen(path, id)}
+                      title={title ? '打开文档' : '这篇文档在 Archive 里找不到了，可能已被删除'}
+                      className={`flex max-w-full items-center gap-1 rounded border px-1.5 py-0.5 text-xs ${
+                        title
+                          ? 'border-sky-200 bg-sky-50 text-sky-800 hover:bg-sky-100'
+                          : 'border-stone-200 bg-stone-50 text-stone-400 line-through'
+                      }`}
+                    >
+                      <FileText className="h-3 w-3 shrink-0" />
+                      <span className="truncate">{title ?? id}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <div className="flex shrink-0 items-center gap-0.5 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100">
             {variant === 'backlog' && onPull && status !== 'done' && !task.active && (
               <IconButton title="放进左边这一天的清单" onClick={() => onPull(path)} className="text-indigo-600 hover:bg-indigo-100">
                 <ArrowLeft className="h-3.5 w-3.5" />
+              </IconButton>
+            )}
+            {notes && (
+              <IconButton title="挂一篇文档（新建或选已有的）" onClick={() => notes.onAttach(path)} className="hover:bg-sky-100 hover:text-sky-700">
+                <FileText className="h-3.5 w-3.5" />
               </IconButton>
             )}
             {path.length < MAX_DEPTH && (

@@ -137,3 +137,24 @@ test('dragging reorders and respects the depth limit', () => {
   assert.equal(todo.moveBefore(tasks, [1], [1, 0]), tasks, 'a task cannot move inside itself');
   assert.deepEqual(texts(todo.outdent(tasks, [1, 0]).tasks), ['a', 'b', 'b1', 'c']);
 });
+
+test('documents attached to a task are stored on its line and travel with it', () => {
+  let tasks = parseTodo('- [ ] Prepare the interview\n  - [ ] Read the JD\n').tasks;
+  tasks = todo.attachNote(tasks, [0], '字节-jd');
+  tasks = todo.attachNote(tasks, [0], 'questions for alex');
+  tasks = todo.attachNote(tasks, [0], '字节-jd');
+  assert.deepEqual(tasks[0].notes, ['字节-jd', 'questions for alex']);
+
+  const md = serializeTodo({ tasks, notes: [] }, 'x');
+  assert.match(md, /- \[ \] Prepare the interview <!-- note:字节-jd note:questions%20for%20alex -->/);
+  assert.deepEqual(parseTodo(md).tasks[0].notes, ['字节-jd', 'questions for alex']);
+
+  assert.deepEqual(carryOver(tasks, '2026-11-26').carried[0].notes, ['字节-jd', 'questions for alex']);
+  const pulled = pullFromBacklog(tasks, [0], []);
+  assert.deepEqual(pulled.day[0].notes, ['字节-jd', 'questions for alex']);
+
+  const renamed = todo.renameNote(tasks, '字节-jd', '字节-jd-v2');
+  assert.deepEqual(renamed[0].notes, ['字节-jd-v2', 'questions for alex']);
+  assert.equal(todo.renameNote(tasks, 'absent', 'x'), tasks);
+  assert.equal(todo.detachNote(todo.detachNote(tasks, [0], '字节-jd'), [0], 'questions for alex')[0].notes, undefined);
+});

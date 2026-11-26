@@ -2,7 +2,7 @@ import { atomicWriteFile } from '@/lib/atomicFile';
 import { resolveServerPaths } from '@/lib/serverPaths';
 import { guardedPromises as fs } from '@/lib/guardedFs';
 import path from 'path';
-import { carryOver, dayHeading, parseTodo, progress, serializeTodo, type Progress, type TodoDoc } from '@/lib/todo';
+import { carryOver, dayHeading, parseTodo, progress, renameNote, serializeTodo, type Progress, type TodoDoc } from '@/lib/todo';
 
 const TODO_PATH = resolveServerPaths().todo;
 const DAY_FILE = /^(\d{4}-\d{2}-\d{2})\.md$/;
@@ -75,4 +75,18 @@ export async function openDayWithCarryOver(date: string, depth = 0): Promise<Tod
   await write(`${previous}.md`, { ...from, carriedFrom: from.carriedFrom ?? 'none', tasks: source }, dayHeading(previous));
   await write(`${date}.md`, next, dayHeading(date));
   return next;
+}
+
+/**
+ * Renaming an archive document changes its filename, which is the id tasks
+ * point at. Follow the rename through every list so the links keep working.
+ */
+export async function renameNoteLinks(from: string, to: string): Promise<void> {
+  const files = [...(await dayDates()).map((date) => ({ filename: `${date}.md`, heading: dayHeading(date) })), { filename: BACKLOG_FILE, heading: '远期序列' }];
+  for (const { filename, heading } of files) {
+    const doc = await read(filename);
+    if (!doc) continue;
+    const tasks = renameNote(doc.tasks, from, to);
+    if (tasks !== doc.tasks) await write(filename, { ...doc, tasks }, heading);
+  }
 }
