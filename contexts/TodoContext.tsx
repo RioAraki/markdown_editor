@@ -29,6 +29,9 @@ interface TodoContextValue {
   isLoading: boolean;
   isSaving: boolean;
   error: string | null;
+  /** Why the list on screen could not be loaded, while it still cannot. */
+  loadError: string | null;
+  retryLoad: () => void;
   /** `removed` is a task this edit deleted, so its long-term original can be released. */
   changeDay: (tasks: Task[], removed?: Task) => void;
   changeBacklog: (tasks: Task[]) => void;
@@ -52,8 +55,13 @@ const BACKLOG = 'backlog';
 const SAVE_DELAY = 500;
 const TodoContext = createContext<TodoContextValue | null>(null);
 
+const REQUEST_TIMEOUT = 15000;
+/** Waits before each automatic retry of a failed load; after these the user retries by hand. */
+const RETRY_DELAYS = [1500, 4000, 10000];
+
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, init);
+  // Without a deadline a server that never answers leaves the page waiting forever.
+  const res = await fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT) });
   if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? `HTTP ${res.status}`);
   return res.json();
 }
@@ -67,6 +75,10 @@ export function TodoProvider({ children, active }: { children: React.ReactNode; 
   const [loadedDate, setLoadedDate] = useState<string | null>(null);
   const [pendingSaves, setPendingSaves] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  // Bumped to run the load again, by the retry timer or the retry button.
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const failures = useRef(0);
 
   // One pending write per file, each remembering which file it belongs to, so
   // a save scheduled for one day can never land in another.
@@ -101,6 +113,7 @@ export function TodoProvider({ children, active }: { children: React.ReactNode; 
   useEffect(() => {
     if (!active) return;
     let stale = false;
+    let retry: ReturnType<typeof setTimeout> | undefined;
     (async () => {
       await flush();
       try {
@@ -118,12 +131,27 @@ export function TodoProvider({ children, active }: { children: React.ReactNode; 
         setBacklog(backlogDoc);
         setLoadedDate(selectedDate);
         setError(null);
+        setLoadError(null);
+        failures.current = 0;
       } catch (e) {
-        if (!stale) setError(e instanceof Error ? e.message : '加载失败');
+        if (stale) return;
+        // A load that fails must not leave the list on its spinner for good:
+        // say so, try again a few times, then leave a button.
+        const timedOut = e instanceof DOMException && (e.name === 'TimeoutError' || e.name === 'AbortError');
+        setLoadError(timedOut ? '服务器没有响应' : e instanceof Error ? e.message : '加载失败');
+        const delay = RETRY_DELAYS[failures.current];
+        failures.current += 1;
+        if (delay !== undefined) retry = setTimeout(() => setLoadAttempt((n) => n + 1), delay);
       }
     })();
-    return () => { stale = true; };
-  }, [active, selectedDate, flush]);
+    return () => { stale = true; if (retry) clearTimeout(retry); };
+  }, [active, selectedDate, flush, loadAttempt]);
+
+  const retryLoad = useCallback(() => {
+    failures.current = 0;
+    setLoadError(null);
+    setLoadAttempt((n) => n + 1);
+  }, []);
 
   // Do not lose the last half second of edits when the page goes away.
   useEffect(() => {
@@ -201,10 +229,10 @@ export function TodoProvider({ children, active }: { children: React.ReactNode; 
 
   const value = useMemo<TodoContextValue>(() => ({
     today, selectedDate, selectDate: setSelectedDate, days, day, backlog,
-    isLoading: loadedDate !== selectedDate, isSaving: pendingSaves > 0, error,
+    isLoading: loadedDate !== selectedDate, isSaving: pendingSaves > 0, error, loadError, retryLoad,
     changeDay, changeBacklog, pull,
     noteView, openNote, closeNote, attachToOpenTask, detachOpenNote, renameOpenNote,
-  }), [today, selectedDate, days, day, backlog, loadedDate, pendingSaves, error, changeDay, changeBacklog, pull,
+  }), [today, selectedDate, days, day, backlog, loadedDate, pendingSaves, error, loadError, retryLoad, changeDay, changeBacklog, pull,
     noteView, openNote, closeNote, attachToOpenTask, detachOpenNote, renameOpenNote]);
 
   return <TodoContext.Provider value={value}>{children}</TodoContext.Provider>;

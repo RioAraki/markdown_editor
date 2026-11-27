@@ -23,7 +23,7 @@ function shiftDate(date: string, days: number): string {
 
 /** One day's to-do list. */
 export function TodoEditor() {
-  const { today, selectedDate, selectDate, day, changeDay, isLoading, isSaving, error } = useTodo();
+  const { today, selectedDate, selectDate, day, changeDay, isLoading, isSaving, error, loadError, retryLoad } = useTodo();
   const [filter, setFilter] = useState<PriorityFilter>('all');
   const notes = useTaskNotes('day');
 
@@ -85,7 +85,12 @@ export function TodoEditor() {
       </div>
 
       <div className="flex-1 overflow-y-auto px-3 py-3">
-        {isLoading ? (
+        {isLoading && loadError ? (
+          <div className="flex flex-col items-center gap-3 py-10 text-sm text-stone-600">
+            <p className="flex items-center text-red-600"><AlertCircle className="mr-1 h-4 w-4" />没能加载这一天的清单：{loadError}</p>
+            <button type="button" onClick={retryLoad} className="rounded-md bg-indigo-600 px-3 py-1.5 text-white hover:bg-indigo-700">重试</button>
+          </div>
+        ) : isLoading ? (
           <div className="flex items-center justify-center py-10 text-stone-400"><Loader2 className="mr-2 h-4 w-4 animate-spin" />加载中…</div>
         ) : (
           <>
