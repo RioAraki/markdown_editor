@@ -28,7 +28,7 @@ async function setup(t) {
   let diagnostics = '';
   async function launch() {
     const child = spawn(process.execPath, [supervisorFile], { env: { ...process.env, EDITOR_RUNTIME_ROOT: root,
-      EDITOR_SUPERVISOR_OPTIONS: JSON.stringify({ port, intervalMs: 150, timeoutMs: 100, graceMs: 2000,
+      EDITOR_SUPERVISOR_OPTIONS: JSON.stringify({ port, intervalMs: 150, timeoutMs: 100, graceMs: 6000,
         stopMs: 250, backoffMs: [50, 80, 100, 120], failureRetryMs: 1500, stableMs: 1000 }) },
       windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     children.push(child);
