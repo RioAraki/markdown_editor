@@ -16,6 +16,8 @@ import { TodoEditor } from "@/components/TodoEditor";
 import { BacklogPane } from "@/components/todo/BacklogPane";
 import { NoteDrawer } from "@/components/todo/NoteDrawer";
 import type { PrepView } from "@/components/DiaryList";
+import { KnowledgeProvider } from "@/contexts/KnowledgeContext";
+import { KnowledgeMiddle, KnowledgeRight } from "@/components/knowledge/KnowledgePanes";
 
 const SIDEBAR_COLLAPSED_KEY = 'diary-sidebar-collapsed';
 const ACTIVE_TAB_KEY = 'sidebar-active-tab';
@@ -39,7 +41,8 @@ export default function Home() {
     if (
       storedTab === 'diary' ||
       storedTab === 'archive' ||
-      storedTab === 'interview'
+      storedTab === 'interview' ||
+      storedTab === 'knowledge'
     ) {
       setActiveTab(storedTab);
     }
@@ -72,6 +75,9 @@ export default function Home() {
   } else if (activeTab === 'archive') {
     middle = <ArchiveEditor />;
     right = <ArchivePreview />;
+  } else if (activeTab === 'knowledge') {
+    middle = <KnowledgeMiddle />;
+    right = <KnowledgeRight />;
   } else {
     middle = prepView === 'todo' ? <TodoEditor /> : <InterviewEditor />;
     right = prepView === 'todo' ? <BacklogPane /> : <OverviewPane />;
@@ -81,6 +87,7 @@ export default function Home() {
     <ArchiveProvider>
       <InterviewProvider>
         <TodoProvider active={activeTab === 'interview' && prepView === 'todo'}>
+         <KnowledgeProvider active={activeTab === 'knowledge'}>
           <ThreeColumnLayout
             left={
               <DiaryList
@@ -98,6 +105,7 @@ export default function Home() {
             onToggleLeft={toggleCollapsed}
           />
           <NoteDrawer />
+         </KnowledgeProvider>
         </TodoProvider>
       </InterviewProvider>
     </ArchiveProvider>

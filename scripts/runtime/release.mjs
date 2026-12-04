@@ -49,7 +49,7 @@ export async function buildSnapshot(releaseDir, env, { commands } = {}) {
     const commandEnv = { ...process.env, ...env };
     if (args.some(arg => String(arg).startsWith('test:'))) {
       for (const key of Object.keys(commandEnv)) {
-        if (key.startsWith('EDITOR_') || /^(DIARY_DATA_PATH|TODO_PATH|INTERVIEW_.*PATH|LABELS_CONFIG_PATH|ARCHIVE_PATH|SHARE_TOKENS_PATH|STEAM_.*PATH|LEETCODE_REPO)$/.test(key)) delete commandEnv[key];
+        if (key.startsWith('EDITOR_') || /^(DIARY_DATA_PATH|TODO_PATH|KNOWLEDGE_PATH|INTERVIEW_.*PATH|LABELS_CONFIG_PATH|ARCHIVE_PATH|SHARE_TOKENS_PATH|STEAM_.*PATH|LEETCODE_REPO)$/.test(key)) delete commandEnv[key];
       }
     }
     await runCommand(file, args, { cwd, env: commandEnv, logFile: path.join(releaseDir, 'build.log') });

@@ -72,6 +72,7 @@ export function dataSources(env = {}) {
     LABELS_CONFIG_PATH: env.LABELS_CONFIG_PATH || 'D:/markdown_editor/config/labels.json',
     ARCHIVE_PATH: env.ARCHIVE_PATH || 'D:/diary/data/archive',
     TODO_PATH: env.TODO_PATH || 'D:/diary/data/todo',
+    KNOWLEDGE_PATH: env.KNOWLEDGE_PATH || 'D:/diary/data/knowledge',
     SHARE_TOKENS_PATH: env.SHARE_TOKENS_PATH || 'D:/diary/data/share-tokens.json',
     STEAM_EXPORT_PATH: env.STEAM_EXPORT_PATH || 'D:/diary/data/steam_export',
     STEAM_IMG_PATH: env.STEAM_IMG_PATH || 'D:/diary/steam_img',

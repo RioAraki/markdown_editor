@@ -41,6 +41,8 @@ function copyGroups(sources) {
   if (sources.DIARY_DATA_PATH) bindings.DIARY_DATA_PATH = 'diary/data/diary';
   add(sources.TODO_PATH, 'diary/data/todo');
   if (sources.TODO_PATH) bindings.TODO_PATH = 'diary/data/todo';
+  add(sources.KNOWLEDGE_PATH, 'diary/data/knowledge');
+  if (sources.KNOWLEDGE_PATH) bindings.KNOWLEDGE_PATH = 'diary/data/knowledge';
   if (sources.INTERVIEW_LOG_PATH) add(path.dirname(sources.INTERVIEW_LOG_PATH), 'diary/data/interview');
   if (sources.INTERVIEW_LOG_PATH) bindings.INTERVIEW_LOG_PATH = path.join('diary/data/interview', path.basename(sources.INTERVIEW_LOG_PATH));
   const singles = {
@@ -104,12 +106,12 @@ export async function initializeSandbox(profile, root = runtimeRoot(), sources =
       manifest.push({ source, relative, files: await copyVerified(source, path.join(target, relative)) });
     }
   }
-  for (const dir of ['diary/data/diary', 'diary/data/interview/log', 'diary/data/archive', 'diary/data/todo', 'diary/data/steam_export', 'diary/steam_img', 'editor/recordings', 'leetcode']) await fs.mkdir(path.join(target, dir), { recursive: true });
+  for (const dir of ['diary/data/diary', 'diary/data/interview/log', 'diary/data/archive', 'diary/data/todo', 'diary/data/knowledge', 'diary/data/steam_export', 'diary/steam_img', 'editor/recordings', 'leetcode']) await fs.mkdir(path.join(target, dir), { recursive: true });
   const env = {
     ...dataSources({
       DIARY_DATA_PATH: path.join(target, 'diary/data/diary'),
       INTERVIEW_LOG_PATH: path.join(target, 'diary/data/interview/log'), INTERVIEW_RECORDINGS_PATH: path.join(target, 'editor/recordings'),
-      LABELS_CONFIG_PATH: path.join(target, 'editor/labels.json'), ARCHIVE_PATH: path.join(target, 'diary/data/archive'), TODO_PATH: path.join(target, 'diary/data/todo'),
+      LABELS_CONFIG_PATH: path.join(target, 'editor/labels.json'), ARCHIVE_PATH: path.join(target, 'diary/data/archive'), TODO_PATH: path.join(target, 'diary/data/todo'), KNOWLEDGE_PATH: path.join(target, 'diary/data/knowledge'),
       SHARE_TOKENS_PATH: path.join(target, 'diary/data/share-tokens.json'), STEAM_EXPORT_PATH: path.join(target, 'diary/data/steam_export'),
       STEAM_IMG_PATH: path.join(target, 'diary/steam_img'), LEETCODE_REPO: path.join(target, 'leetcode'),
     }),

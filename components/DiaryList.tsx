@@ -5,7 +5,8 @@ import { useDiaryContext } from '@/contexts/DiaryContext';
 import { getTodayDate } from '@/lib/dateUtils';
 import { Button } from './ui/Button';
 import { LoadingSpinner } from './ui/LoadingSpinner';
-import { Plus, BookOpen, ChevronLeft, ChevronRight, Archive, ListTodo } from 'lucide-react';
+import { Plus, BookOpen, ChevronLeft, ChevronRight, Archive, ListTodo, Network } from 'lucide-react';
+import { KnowledgeList } from './knowledge/KnowledgeList';
 import { Calendar } from './Calendar';
 import { ArchiveList } from './ArchiveList';
 import { InterviewList } from './InterviewList';
@@ -13,7 +14,7 @@ import { TodoList } from './TodoList';
 
 // 'interview' is the to-do tab. The key predates the to-do list and stays,
 // so the tab a browser remembered keeps working.
-export type SidebarTab = 'diary' | 'archive' | 'interview';
+export type SidebarTab = 'diary' | 'archive' | 'interview' | 'knowledge';
 export type PrepView = 'todo' | 'leetcode';
 
 interface DiaryListProps {
@@ -100,6 +101,13 @@ export function DiaryList({
           activeColor="text-indigo-700 bg-indigo-50 border-l-indigo-600"
           onClick={() => onTabChange?.('interview')}
         />
+        <CollapsedTab
+          icon={<Network className="w-5 h-5" />}
+          label="Knowledge"
+          active={activeTab === 'knowledge'}
+          activeColor="text-teal-700 bg-teal-50 border-l-teal-600"
+          onClick={() => onTabChange?.('knowledge')}
+        />
       </div>
     );
   }
@@ -129,12 +137,19 @@ export function DiaryList({
                   To-do
                 </>
               )}
+              {activeTab === 'knowledge' && (
+                <>
+                  <Network className="w-5 h-5 mr-2 text-teal-600" />
+                  Knowledge
+                </>
+              )}
             </h2>
             <p className="text-sm text-blue-600 mt-1">
               {activeTab === 'diary' &&
                 `${diaries.length} ${diaries.length === 1 ? 'entry' : 'entries'}`}
               {activeTab === 'archive' && 'Saved drafts'}
               {activeTab === 'interview' && 'Daily list · long-term list'}
+              {activeTab === 'knowledge' && 'What you learned with Claude'}
             </p>
           </div>
           <button
@@ -168,6 +183,13 @@ export function DiaryList({
             active={activeTab === 'interview'}
             activeColor="text-indigo-700 bg-white border-indigo-600"
             onClick={() => onTabChange?.('interview')}
+          />
+          <TabButton
+            icon={<Network className="w-4 h-4" />}
+            label="Knowledge"
+            active={activeTab === 'knowledge'}
+            activeColor="text-teal-700 bg-white border-teal-600"
+            onClick={() => onTabChange?.('knowledge')}
           />
         </div>
       </div>
@@ -231,6 +253,7 @@ export function DiaryList({
           )
         )}
         {activeTab === 'archive' && <ArchiveList />}
+        {activeTab === 'knowledge' && <KnowledgeList />}
         {activeTab === 'interview' && (
           <div className="flex h-full flex-col">
             <div className="flex border-b border-stone-200 bg-stone-50 p-1.5 text-xs">

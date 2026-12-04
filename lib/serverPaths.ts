@@ -90,6 +90,7 @@ export function resolveServerPaths(env: Environment = process.env, cwd = process
     steamImages: get('STEAM_IMG_PATH', isolated ? path.join(base, 'steam_img') : 'D:/diary/steam_img'),
     archive: get('ARCHIVE_PATH', path.join(base, 'archive')),
     todo: get('TODO_PATH', path.join(base, 'todo')),
+    knowledge: get('KNOWLEDGE_PATH', path.join(base, 'knowledge')),
     shareTokens: get('SHARE_TOKENS_PATH', path.join(base, 'share-tokens.json')),
     leetcodeRepo: get('LEETCODE_REPO', isolated ? path.join(base, 'leetcode2020') : 'D:/github/leetcode2020'),
   };
