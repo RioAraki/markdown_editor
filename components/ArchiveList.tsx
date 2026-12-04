@@ -20,10 +20,29 @@ function sanitizeFilename(title: string): string {
 }
 
 const COLLAPSED_KEY = 'archive-collapsed-folders';
-/** Where a dragged document is dropped: a folder name, or this for the top level. */
+/** The top level, as a folder path: documents and folders that sit in no folder. */
 const TOP_LEVEL = '';
+/** Mirrors MAX_FOLDER_DEPTH in lib/archiveStore.ts, which enforces it. */
+const MAX_DEPTH = 5;
+const INDENT = 16;
 
 const message = (err: unknown, fallback: string) => (err instanceof Error && err.message ? err.message : fallback);
+const depthOf = (folder: string) => (folder ? folder.split('/').length : 0);
+const leafOf = (folder: string) => folder.split('/').pop() ?? folder;
+const parentOf = (folder: string) => folder.split('/').slice(0, -1).join('/');
+const within = (folder: string, root: string) => folder === root || folder.startsWith(`${root}/`);
+
+/** A folder picker: the top level, then every folder indented under its parent. */
+function FolderOptions({ folders }: { folders: string[] }) {
+  return (
+    <>
+      <option value={TOP_LEVEL}>Top level (no folder)</option>
+      {folders.map((f) => (
+        <option key={f} value={f} title={f}>{'   '.repeat(depthOf(f) - 1)}{leafOf(f)}</option>
+      ))}
+    </>
+  );
+}
 
 export function ArchiveList() {
   const {
@@ -48,7 +67,8 @@ export function ArchiveList() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
 
-  const [addingFolder, setAddingFolder] = useState(false);
+  // The folder a new subfolder is being named in ('' for the top level), or null.
+  const [addingIn, setAddingIn] = useState<string | null>(null);
   const [folderName, setFolderName] = useState('');
   const [renamingFolder, setRenamingFolder] = useState<string | null>(null);
   const [movingId, setMovingId] = useState<string | null>(null);
@@ -60,19 +80,35 @@ export function ArchiveList() {
     try { setCollapsed(JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? '[]')); } catch { /* start with everything open */ }
   }, []);
 
-  const toggleFolder = (name: string) => {
-    setCollapsed((list) => {
-      const next = list.includes(name) ? list.filter((f) => f !== name) : [...list, name];
-      localStorage.setItem(COLLAPSED_KEY, JSON.stringify(next));
-      return next;
-    });
+  const saveCollapsed = (next: string[]) => {
+    localStorage.setItem(COLLAPSED_KEY, JSON.stringify(next));
+    return next;
   };
+  const toggleFolder = (folder: string) =>
+    setCollapsed((list) => saveCollapsed(list.includes(folder) ? list.filter((f) => f !== folder) : [...list, folder]));
+  const openFolder = (folder: string) =>
+    setCollapsed((list) => saveCollapsed(list.filter((f) => !within(folder, f) || f === TOP_LEVEL)));
 
-  const byFolder = useMemo(() => {
-    const groups = new Map<string, ArchiveItem[]>(folders.map((f) => [f, []]));
-    groups.set(TOP_LEVEL, []);
-    for (const archive of archives) (groups.get(archive.folder) ?? groups.get(TOP_LEVEL)!).push(archive);
-    return groups;
+  /** Folder path -> its direct subfolders, and -> its direct documents. */
+  const tree = useMemo(() => {
+    const children = new Map<string, string[]>([[TOP_LEVEL, []]]);
+    for (const f of folders) {
+      children.set(f, children.get(f) ?? []);
+      const parent = parentOf(f);
+      if (!children.has(parent)) children.set(parent, []);
+      children.get(parent)!.push(f);
+    }
+    const documents = new Map<string, ArchiveItem[]>([...children.keys()].map((f) => [f, []]));
+    for (const archive of archives) (documents.get(archive.folder) ?? documents.get(TOP_LEVEL)!).push(archive);
+    // How many documents sit anywhere under a folder: what a collapsed folder hides.
+    const total = new Map<string, number>();
+    const count = (f: string): number => {
+      const n = (documents.get(f)?.length ?? 0) + (children.get(f) ?? []).reduce((s, c) => s + count(c), 0);
+      total.set(f, n);
+      return n;
+    };
+    count(TOP_LEVEL);
+    return { children, documents, total };
   }, [archives, folders]);
 
   // Preview of generated filename
@@ -86,6 +122,7 @@ export function ArchiveList() {
     try {
       setIsCreating(true);
       await createNewArchive(newTitle, createIn);
+      if (createIn) openFolder(createIn);
       setCreateIn(null);
       setNewTitle('');
     } catch (err) {
@@ -123,58 +160,71 @@ export function ArchiveList() {
     if (archives.find((a) => a.id === id)?.folder === folder) return;
     try {
       await moveArchive(id, folder);
+      if (folder) openFolder(folder);
     } catch (err) {
       alert(message(err, 'Failed to move archive'));
     }
   };
 
+  const startAddingFolder = (parent: string) => {
+    if (parent) openFolder(parent);
+    setAddingIn(parent);
+    setFolderName('');
+  };
+
   const handleAddFolder = async () => {
-    if (!folderName.trim()) { setAddingFolder(false); return; }
+    const parent = addingIn;
+    if (parent === null) return;
+    if (!folderName.trim()) { setAddingIn(null); return; }
     try {
-      await createFolder(folderName);
-      setAddingFolder(false);
+      await createFolder(folderName, parent);
+      setAddingIn(null);
       setFolderName('');
     } catch (err) {
       alert(message(err, 'Failed to create folder'));
     }
   };
 
-  const handleRenameFolder = async (name: string) => {
+  const handleRenameFolder = async (folder: string) => {
     const next = folderName.trim();
     setRenamingFolder(null);
     setFolderName('');
-    if (!next || next === name) return;
+    if (!next || next === leafOf(folder)) return;
     try {
-      await renameFolder(name, next);
-      // Keep the folder open or closed under its new name.
-      setCollapsed((list) => {
-        const updated = list.map((f) => (f === name ? next : f));
-        localStorage.setItem(COLLAPSED_KEY, JSON.stringify(updated));
-        return updated;
-      });
+      const to = await renameFolder(folder, next);
+      // Keep this folder and everything under it open or closed as before.
+      setCollapsed((list) => saveCollapsed(list.map((f) => (within(f, folder) ? to + f.slice(folder.length) : f))));
     } catch (err) {
       alert(message(err, 'Failed to rename folder'));
     }
   };
 
-  const handleDeleteFolder = async (name: string) => {
-    const count = byFolder.get(name)?.length ?? 0;
-    const question = count
-      ? `Remove the folder "${name}"? Its ${count} document${count === 1 ? '' : 's'} will not be deleted: ${count === 1 ? 'it moves' : 'they move'} back to the top level.`
-      : `Remove the empty folder "${name}"?`;
+  const handleDeleteFolder = async (folder: string) => {
+    const docs = tree.documents.get(folder)?.length ?? 0;
+    const subs = tree.children.get(folder)?.length ?? 0;
+    const where = parentOf(folder) ? `"${parentOf(folder)}"` : 'the top level';
+    const parts = [
+      docs && `${docs} document${docs === 1 ? '' : 's'}`,
+      subs && `${subs} subfolder${subs === 1 ? '' : 's'}`,
+    ].filter(Boolean);
+    const question = parts.length
+      ? `Remove the folder "${leafOf(folder)}"? Nothing is deleted: its ${parts.join(' and ')} move up into ${where}.`
+      : `Remove the empty folder "${leafOf(folder)}"?`;
     if (!confirm(question)) return;
     try {
-      await deleteFolder(name);
+      await deleteFolder(folder);
+      setCollapsed((list) => saveCollapsed(list.filter((f) => !within(f, folder))));
     } catch (err) {
       alert(message(err, 'Failed to remove folder'));
     }
   };
 
   const dropHandlers = (target: string) => ({
-    onDragOver: (e: React.DragEvent) => { if (draggingId) { e.preventDefault(); setDropTarget(target); } },
+    onDragOver: (e: React.DragEvent) => { if (draggingId) { e.preventDefault(); e.stopPropagation(); setDropTarget(target); } },
     onDragLeave: () => setDropTarget((current) => (current === target ? null : current)),
     onDrop: (e: React.DragEvent) => {
       e.preventDefault();
+      e.stopPropagation();
       const id = draggingId;
       setDraggingId(null);
       setDropTarget(null);
@@ -192,7 +242,27 @@ export function ArchiveList() {
     );
   }
 
-  const row = (archive: ArchiveItem, indented: boolean) => {
+  const newFolderRow = (parent: string) => (
+    <div className="flex items-center gap-1 py-1.5 pr-2 bg-amber-50/60" style={{ paddingLeft: 8 + depthOf(parent) * INDENT + (parent ? INDENT : 0) }}>
+      <Folder className="w-4 h-4 text-amber-700 shrink-0" />
+      <input
+        type="text"
+        value={folderName}
+        onChange={(e) => setFolderName(e.target.value)}
+        placeholder={parent ? `New folder in "${leafOf(parent)}"` : 'Folder name'}
+        autoFocus
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing) void handleAddFolder();
+          else if (e.key === 'Escape') setAddingIn(null);
+        }}
+        className="flex-1 min-w-0 px-2 py-1 text-sm border border-amber-300 rounded focus:outline-none focus:ring-2 focus:ring-amber-500"
+      />
+      <button onClick={() => void handleAddFolder()} className="p-1 text-green-600 hover:bg-green-50 rounded" title="Create folder"><Check className="w-4 h-4" /></button>
+      <button onClick={() => setAddingIn(null)} className="p-1 text-gray-600 hover:bg-gray-100 rounded" title="Cancel"><X className="w-4 h-4" /></button>
+    </div>
+  );
+
+  const row = (archive: ArchiveItem, depth: number) => {
     const selected = selectedArchive?.id === archive.id;
     const editing = editingId === archive.id;
     return (
@@ -202,7 +272,8 @@ export function ArchiveList() {
         onDragStart={(e) => { setDraggingId(archive.id); e.dataTransfer.effectAllowed = 'move'; }}
         onDragEnd={() => { setDraggingId(null); setDropTarget(null); }}
         onClick={() => !editing && selectArchive(archive.id)}
-        className={`py-2.5 pr-3 cursor-pointer transition-colors group relative border-l-4 ${indented ? 'pl-8' : 'pl-3'} ${
+        style={{ paddingLeft: 12 + depth * INDENT }}
+        className={`py-2.5 pr-3 cursor-pointer transition-colors group relative border-l-4 ${
           selected ? 'bg-amber-50 border-amber-600' : 'border-transparent hover:bg-gray-50'
         } ${draggingId === archive.id ? 'opacity-50' : ''}`}
       >
@@ -252,8 +323,7 @@ export function ArchiveList() {
                 aria-label={`Move "${archive.title}" to`}
                 className="mt-1.5 w-full rounded border border-amber-300 bg-white px-1.5 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-amber-500"
               >
-                <option value={TOP_LEVEL}>Top level (no folder)</option>
-                {folders.map((f) => <option key={f} value={f}>{f}</option>)}
+                <FolderOptions folders={folders} />
               </select>
             )}
           </div>
@@ -289,7 +359,80 @@ export function ArchiveList() {
     );
   };
 
-  const topLevel = byFolder.get(TOP_LEVEL) ?? [];
+  /** One folder: its header, then (while open) its subfolders and its documents. */
+  const folderNode = (folder: string): React.ReactNode => {
+    const depth = depthOf(folder) - 1;
+    const open = !collapsed.includes(folder);
+    const subfolders = tree.children.get(folder) ?? [];
+    const documents = tree.documents.get(folder) ?? [];
+    const renaming = renamingFolder === folder;
+    return (
+      <div key={folder}>
+        <div
+          {...dropHandlers(folder)}
+          onClick={() => !renaming && toggleFolder(folder)}
+          title={folder}
+          style={{ paddingLeft: 4 + depth * INDENT }}
+          className={`group relative flex items-center gap-1.5 py-2 pr-2 cursor-pointer select-none border-b border-gray-100 ${
+            dropTarget === folder ? 'bg-amber-200' : depth === 0 ? 'bg-stone-50 hover:bg-stone-100' : 'hover:bg-stone-50'
+          }`}
+        >
+          {open ? <ChevronDown className="w-4 h-4 text-gray-400 shrink-0" /> : <ChevronRight className="w-4 h-4 text-gray-400 shrink-0" />}
+          {open ? <FolderOpen className="w-4 h-4 text-amber-700 shrink-0" /> : <Folder className="w-4 h-4 text-amber-700 shrink-0" />}
+          {renaming ? (
+            <input
+              type="text"
+              value={folderName}
+              onChange={(e) => setFolderName(e.target.value)}
+              onClick={(e) => e.stopPropagation()}
+              onBlur={() => void handleRenameFolder(folder)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur();
+                else if (e.key === 'Escape') { setFolderName(leafOf(folder)); e.currentTarget.blur(); }
+              }}
+              autoFocus
+              aria-label="Folder name"
+              className="flex-1 min-w-0 px-2 py-0.5 text-sm border border-amber-300 rounded focus:outline-none focus:ring-2 focus:ring-amber-500"
+            />
+          ) : (
+            <span className={`flex-1 min-w-0 truncate text-sm ${depth === 0 ? 'font-semibold text-gray-800' : 'font-medium text-gray-700'}`}>{leafOf(folder)}</span>
+          )}
+          <span className="text-xs text-gray-400 tabular-nums shrink-0">{tree.total.get(folder) ?? 0}</span>
+          {!renaming && (
+            <span className="flex gap-0.5 md:absolute md:right-1 md:rounded md:bg-white md:shadow-sm md:ring-1 md:ring-gray-200 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 transition-opacity">
+              <button onClick={(e) => { e.stopPropagation(); setCreateIn(folder); }} className="p-1 text-amber-700 hover:bg-amber-100 rounded" title={`New archive in "${leafOf(folder)}"`}>
+                <Plus className="w-4 h-4" />
+              </button>
+              {depthOf(folder) < MAX_DEPTH && (
+                <button onClick={(e) => { e.stopPropagation(); startAddingFolder(folder); }} className="p-1 text-amber-700 hover:bg-amber-100 rounded" title={`New folder in "${leafOf(folder)}"`}>
+                  <FolderPlus className="w-4 h-4" />
+                </button>
+              )}
+              <button onClick={(e) => { e.stopPropagation(); setRenamingFolder(folder); setFolderName(leafOf(folder)); }} className="p-1 text-blue-600 hover:bg-blue-50 rounded" title="Rename folder">
+                <Edit2 className="w-4 h-4" />
+              </button>
+              <button onClick={(e) => { e.stopPropagation(); void handleDeleteFolder(folder); }} className="p-1 text-red-600 hover:bg-red-50 rounded" title="Remove folder (its contents move up a level)">
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </span>
+          )}
+        </div>
+        {open && (
+          <>
+            {addingIn === folder && newFolderRow(folder)}
+            {subfolders.map(folderNode)}
+            {documents.length > 0 && <div className="divide-y divide-gray-100">{documents.map((a) => row(a, depth + 1))}</div>}
+            {subfolders.length === 0 && documents.length === 0 && addingIn !== folder && (
+              <p className="py-2 pr-3 text-xs text-gray-400" style={{ paddingLeft: 12 + (depth + 1) * INDENT }}>Empty. Drag a document here, or use its move button.</p>
+            )}
+          </>
+        )}
+      </div>
+    );
+  };
+
+  const topFolders = tree.children.get(TOP_LEVEL) ?? [];
+  const topLevel = tree.documents.get(TOP_LEVEL) ?? [];
 
   return (
     <>
@@ -300,7 +443,7 @@ export function ArchiveList() {
             New Archive
           </Button>
           <button
-            onClick={() => { setAddingFolder(true); setFolderName(''); }}
+            onClick={() => startAddingFolder(TOP_LEVEL)}
             className="px-3 rounded-md border border-amber-300 text-amber-800 hover:bg-amber-50"
             title="New folder"
             aria-label="New folder"
@@ -310,100 +453,30 @@ export function ArchiveList() {
         </div>
 
         <div className="flex-1 overflow-y-auto">
-          {addingFolder && (
-            <div className="flex items-center gap-1 px-3 py-2 border-b border-gray-200 bg-amber-50/60">
-              <Folder className="w-4 h-4 text-amber-700 shrink-0" />
-              <input
-                type="text"
-                value={folderName}
-                onChange={(e) => setFolderName(e.target.value)}
-                placeholder="Folder name"
-                autoFocus
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) void handleAddFolder();
-                  else if (e.key === 'Escape') setAddingFolder(false);
-                }}
-                className="flex-1 min-w-0 px-2 py-1 text-sm border border-amber-300 rounded focus:outline-none focus:ring-2 focus:ring-amber-500"
-              />
-              <button onClick={() => void handleAddFolder()} className="p-1 text-green-600 hover:bg-green-50 rounded" title="Create folder"><Check className="w-4 h-4" /></button>
-              <button onClick={() => setAddingFolder(false)} className="p-1 text-gray-600 hover:bg-gray-100 rounded" title="Cancel"><X className="w-4 h-4" /></button>
-            </div>
-          )}
+          {addingIn === TOP_LEVEL && newFolderRow(TOP_LEVEL)}
 
           {archives.length === 0 && folders.length === 0 ? (
-            <div className="p-4 text-center text-gray-500">
-              <Archive className="w-12 h-12 mx-auto mb-2 text-gray-400" />
-              <p className="text-sm">No archives yet</p>
-              <p className="text-xs mt-1">Click "New Archive" to create one</p>
-            </div>
+            addingIn === null && (
+              <div className="p-4 text-center text-gray-500">
+                <Archive className="w-12 h-12 mx-auto mb-2 text-gray-400" />
+                <p className="text-sm">No archives yet</p>
+                <p className="text-xs mt-1">Click "New Archive" to create one</p>
+              </div>
+            )
           ) : (
             <>
-              {folders.map((name) => {
-                const items = byFolder.get(name) ?? [];
-                const open = !collapsed.includes(name);
-                return (
-                  <div key={name} className="border-b border-gray-200">
-                    <div
-                      {...dropHandlers(name)}
-                      onClick={() => renamingFolder !== name && toggleFolder(name)}
-                      className={`group flex items-center gap-1.5 px-2 py-2 cursor-pointer select-none ${
-                        dropTarget === name ? 'bg-amber-200' : 'bg-stone-50 hover:bg-stone-100'
-                      }`}
-                    >
-                      {open ? <ChevronDown className="w-4 h-4 text-gray-400 shrink-0" /> : <ChevronRight className="w-4 h-4 text-gray-400 shrink-0" />}
-                      {open ? <FolderOpen className="w-4 h-4 text-amber-700 shrink-0" /> : <Folder className="w-4 h-4 text-amber-700 shrink-0" />}
-                      {renamingFolder === name ? (
-                        <input
-                          type="text"
-                          value={folderName}
-                          onChange={(e) => setFolderName(e.target.value)}
-                          onClick={(e) => e.stopPropagation()}
-                          onBlur={() => void handleRenameFolder(name)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur();
-                            else if (e.key === 'Escape') { setFolderName(name); e.currentTarget.blur(); }
-                          }}
-                          autoFocus
-                          aria-label="Folder name"
-                          className="flex-1 min-w-0 px-2 py-0.5 text-sm border border-amber-300 rounded focus:outline-none focus:ring-2 focus:ring-amber-500"
-                        />
-                      ) : (
-                        <span className="flex-1 min-w-0 truncate text-sm font-semibold text-gray-800">{name}</span>
-                      )}
-                      <span className="text-xs text-gray-400 tabular-nums">{items.length}</span>
-                      {renamingFolder !== name && (
-                        <span className="flex gap-0.5 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
-                          <button onClick={(e) => { e.stopPropagation(); setCreateIn(name); }} className="p-1 text-amber-700 hover:bg-amber-100 rounded" title={`New archive in "${name}"`}>
-                            <Plus className="w-4 h-4" />
-                          </button>
-                          <button onClick={(e) => { e.stopPropagation(); setRenamingFolder(name); setFolderName(name); }} className="p-1 text-blue-600 hover:bg-blue-50 rounded" title="Rename folder">
-                            <Edit2 className="w-4 h-4" />
-                          </button>
-                          <button onClick={(e) => { e.stopPropagation(); void handleDeleteFolder(name); }} className="p-1 text-red-600 hover:bg-red-50 rounded" title="Remove folder (documents are kept)">
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </span>
-                      )}
-                    </div>
-                    {open && (
-                      items.length === 0
-                        ? <p className="pl-8 pr-3 py-2 text-xs text-gray-400">Empty. Drag a document here, or use its move button.</p>
-                        : <div className="divide-y divide-gray-100">{items.map((a) => row(a, true))}</div>
-                    )}
-                  </div>
-                );
-              })}
+              {topFolders.map(folderNode)}
 
               {/* Documents in no folder. The label only appears once there are folders to tell them apart from. */}
-              <div {...dropHandlers(TOP_LEVEL)} className={dropTarget === TOP_LEVEL && draggingId ? 'bg-amber-100' : ''}>
-                {folders.length > 0 && (
+              <div {...dropHandlers(TOP_LEVEL)} className={`${topFolders.length ? 'border-t border-gray-200' : ''} ${dropTarget === TOP_LEVEL && draggingId ? 'bg-amber-100' : ''}`}>
+                {topFolders.length > 0 && (
                   <div className="px-3 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-400">
                     No folder · {topLevel.length}
                   </div>
                 )}
-                {topLevel.length === 0 && folders.length > 0
+                {topLevel.length === 0 && topFolders.length > 0
                   ? <p className="px-3 py-2 text-xs text-gray-400">Drop a document here to take it out of its folder.</p>
-                  : <div className="divide-y divide-gray-200">{topLevel.map((a) => row(a, false))}</div>}
+                  : <div className="divide-y divide-gray-200">{topLevel.map((a) => row(a, 0))}</div>}
               </div>
             </>
           )}
@@ -440,8 +513,7 @@ export function ArchiveList() {
                     onChange={(e) => setCreateIn(e.target.value)}
                     className="w-full px-3 py-2 border border-gray-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
                   >
-                    <option value={TOP_LEVEL}>Top level (no folder)</option>
-                    {folders.map((f) => <option key={f} value={f}>{f}</option>)}
+                    <FolderOptions folders={folders} />
                   </select>
                 </>
               )}

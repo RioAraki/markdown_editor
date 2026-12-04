@@ -27,10 +27,12 @@ interface ArchiveContextType {
   createNewArchive: (title: string, folder?: string) => Promise<void>;
   /** File a document under a folder, or under '' for the top level. Its id does not change. */
   moveArchive: (id: string, folder: string) => Promise<void>;
-  createFolder: (name: string) => Promise<void>;
-  renameFolder: (name: string, newName: string) => Promise<void>;
-  /** Removes the folder; its documents go back to the top level. */
-  deleteFolder: (name: string) => Promise<void>;
+  /** Make a folder inside `parent`, a folder path such as '求职/字节' ('' for the top level). Returns its path. */
+  createFolder: (name: string, parent?: string) => Promise<string>;
+  /** Rename the folder at `path` in place. Returns its new path. */
+  renameFolder: (path: string, newName: string) => Promise<string>;
+  /** Removes the folder; its documents and subfolders move up one level. */
+  deleteFolder: (path: string) => Promise<void>;
   deleteArchive: (id: string) => Promise<void>;
   saveNow: () => Promise<void>;
   /** Re-read from disk after documents were created or edited elsewhere, e.g. from a to-do task. */
@@ -232,6 +234,22 @@ export function ArchiveProvider({ children }: { children: React.ReactNode }) {
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error ?? 'Folder request failed');
     setFolders(data.folders ?? []);
+    return data as { folder?: string };
+  }, []);
+
+  // Folder operations move whole subtrees, so every document whose folder
+  // starts with the affected path is re-pointed here. Only `folder` changes:
+  // the text on screen may be newer than what is on disk.
+  const refile = useCallback((remap: (folder: string) => string) => {
+    setArchives((list) => list.map((a) => {
+      const folder = remap(a.folder);
+      return folder === a.folder ? a : { ...a, folder };
+    }));
+    setSelectedArchive((current) => {
+      if (!current) return current;
+      const folder = remap(current.folder);
+      return folder === current.folder ? current : { ...current, folder };
+    });
   }, []);
 
   const moveArchive = useCallback(async (id: string, folder: string) => {
@@ -247,20 +265,29 @@ export function ArchiveProvider({ children }: { children: React.ReactNode }) {
     setSelectedArchive((current) => (current?.id === id ? { ...current, folder } : current));
   }, []);
 
-  const createFolder = useCallback((name: string) => folderRequest('POST', { name }), [folderRequest]);
-
-  const renameFolder = useCallback(async (name: string, newName: string) => {
-    await folderRequest('PUT', { name, newName });
-    const to = newName.trim().replace(/\s+/g, ' ');
-    setArchives((list) => list.map((a) => (a.folder === name ? { ...a, folder: to } : a)));
-    setSelectedArchive((current) => (current?.folder === name ? { ...current, folder: to } : current));
+  const createFolder = useCallback(async (name: string, parent = '') => {
+    const data = await folderRequest('POST', { name, parent });
+    return data.folder ?? '';
   }, [folderRequest]);
 
-  const deleteFolder = useCallback(async (name: string) => {
-    await folderRequest('DELETE', { name });
-    setArchives((list) => list.map((a) => (a.folder === name ? { ...a, folder: '' } : a)));
-    setSelectedArchive((current) => (current?.folder === name ? { ...current, folder: '' } : current));
-  }, [folderRequest]);
+  const renameFolder = useCallback(async (path: string, newName: string) => {
+    const data = await folderRequest('PUT', { name: path, newName });
+    const to = data.folder ?? path;
+    refile((folder) => (folder === path ? to : folder.startsWith(`${path}/`) ? to + folder.slice(path.length) : folder));
+    return to;
+  }, [folderRequest, refile]);
+
+  const deleteFolder = useCallback(async (path: string) => {
+    await folderRequest('DELETE', { name: path });
+    // What was in `path` now sits one level up, in its parent.
+    const parent = path.split('/').slice(0, -1).join('/');
+    refile((folder) => {
+      if (folder === path) return parent;
+      if (!folder.startsWith(`${path}/`)) return folder;
+      const rest = folder.slice(path.length + 1);
+      return parent ? `${parent}/${rest}` : rest;
+    });
+  }, [folderRequest, refile]);
 
   const value: ArchiveContextType = {
     archives,

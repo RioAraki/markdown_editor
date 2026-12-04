@@ -108,7 +108,7 @@ test('deleting a folder moves its documents to the top level instead of deleting
   await folders.POST(req('POST', { name: 'Temp' }));
   await create({ title: 'Keep me', content: 'precious', folder: 'Temp' });
   const res = await folders.DELETE(req('DELETE', { name: 'Temp' }));
-  assert.deepEqual([(await res.json()).moved, exists('Temp'), exists('keep-me.md')], [1, false, true]);
+  assert.deepEqual([(await res.json()).moved, exists('Temp'), exists('keep-me.md')], [{ documents: 1, folders: 0 }, false, true]);
   assert.equal((await (await get('keep-me')).json()).archive.content, 'precious');
 
   // A folder holding something that is not a document is left alone.
@@ -123,7 +123,8 @@ test('folder names cannot reach outside the archive', async () => {
     assert.equal((await folders.POST(req('POST', { name }))).status, 400, JSON.stringify(name));
   }
   await create({ title: 'Doc' });
-  for (const folder of ['..', '../evil', 'a/b']) assert.equal((await put('doc', { folder })).status, 400, folder);
+  // 'a/b' is a well-formed path to a folder that does not exist; the others are malformed.
+  for (const folder of ['..', '../evil', 'a/b']) assert.ok([400, 404].includes((await put('doc', { folder })).status), folder);
   assert.equal((await get('../doc')).status, 400);
   assert.deepEqual(fs.readdirSync(root).sort(), ['archive', 'todo']);
   assert.deepEqual(fs.readdirSync(archiveDir), ['doc.md']);
@@ -135,4 +136,104 @@ test('deleting a document works wherever it is filed', async () => {
   assert.equal((await item.DELETE(req('DELETE'), ctx('gone'))).status, 200);
   assert.equal(exists('F', 'gone.md'), false);
   assert.equal((await item.DELETE(req('DELETE'), ctx('gone'))).status, 404);
+});
+
+// ------------------------------------------------------------ nested folders
+
+const mkdir = (name, parent) => folders.POST(req('POST', { name, parent }));
+
+test('folders nest up to five levels, each made inside an existing parent', async () => {
+  assert.equal((await mkdir('求职')).status, 200);
+  assert.equal((await mkdir('字节', '求职')).status, 200);
+  assert.equal((await mkdir('二面', '求职/字节')).status, 200);
+  assert.equal((await mkdir('d4', '求职/字节/二面')).status, 200);
+  assert.equal((await mkdir('d5', '求职/字节/二面/d4')).status, 200);
+  assert.equal((await mkdir('d6', '求职/字节/二面/d4/d5')).status, 400, 'a sixth level is refused');
+  assert.equal((await mkdir('x', 'no/such')).status, 404);
+  assert.equal((await mkdir('字节', '求职')).status, 409, 'siblings cannot share a name');
+  assert.equal((await mkdir('字节')).status, 200, 'the same name is fine under another parent');
+
+  // Parents come before their children; siblings sort by pinyin, so 求职 (qiu) precedes 字节 (zi).
+  assert.deepEqual((await all()).folders, ['求职', '求职/字节', '求职/字节/二面', '求职/字节/二面/d4', '求职/字节/二面/d4/d5', '字节']);
+  assert.ok(exists('求职', '字节', '二面', 'd4', 'd5'));
+
+  const deep = await create({ title: 'Deep note', content: 'x', folder: '求职/字节/二面/d4/d5' });
+  assert.deepEqual([deep.archive.id, deep.archive.folder], ['deep-note', '求职/字节/二面/d4/d5']);
+  assert.ok(exists('求职', '字节', '二面', 'd4', 'd5', 'deep-note.md'));
+});
+
+test('a document moves between levels and keeps its id and its to-do links', async () => {
+  await mkdir('求职');
+  await mkdir('字节', '求职');
+  const { archive } = await create({ title: '字节 JD', content: 'jd text' });
+  fs.writeFileSync(path.join(todoDir, '2026-12-04.md'), '# x\n\n- [ ] Read <!-- note:字节-jd -->\n');
+  const before = fs.readFileSync(path.join(todoDir, '2026-12-04.md'), 'utf8');
+
+  for (const folder of ['求职/字节', '求职', '', '求职/字节']) {
+    const moved = await (await put(archive.id, { folder })).json();
+    assert.deepEqual([moved.archive.id, moved.archive.folder, moved.archive.content], ['字节-jd', folder, 'jd text']);
+  }
+  assert.ok(exists('求职', '字节', '字节-jd.md'));
+  assert.equal(fs.readFileSync(path.join(todoDir, '2026-12-04.md'), 'utf8'), before);
+  assert.equal((await (await get('字节-jd')).json()).archive.folder, '求职/字节');
+});
+
+test('renaming a folder in the middle carries everything below it along', async () => {
+  await mkdir('求职');
+  await mkdir('字节', '求职');
+  await mkdir('二面', '求职/字节');
+  await create({ title: 'A', folder: '求职/字节' });
+  await create({ title: 'B', folder: '求职/字节/二面' });
+
+  const res = await folders.PUT(req('PUT', { name: '求职/字节', newName: 'ByteDance' }));
+  assert.equal((await res.json()).folder, '求职/ByteDance');
+  const { archives, folders: names } = await all();
+  assert.deepEqual(names, ['求职', '求职/ByteDance', '求职/ByteDance/二面']);
+  assert.deepEqual(Object.fromEntries(archives.map((a) => [a.id, a.folder])), { a: '求职/ByteDance', b: '求职/ByteDance/二面' });
+  assert.equal((await folders.PUT(req('PUT', { name: '求职/ByteDance', newName: 'x/y' }))).status, 400, 'a rename cannot move the folder');
+});
+
+test('removing a folder in the middle moves its documents and subfolders up one level', async () => {
+  await mkdir('求职');
+  await mkdir('字节', '求职');
+  await mkdir('二面', '求职/字节');
+  await create({ title: 'In 字节', content: 'keep', folder: '求职/字节' });
+  await create({ title: 'In 二面', folder: '求职/字节/二面' });
+
+  const res = await (await folders.DELETE(req('DELETE', { name: '求职/字节' }))).json();
+  assert.deepEqual(res.moved, { documents: 1, folders: 1 });
+  const { archives, folders: names } = await all();
+  assert.deepEqual(names, ['求职', '求职/二面']);
+  assert.deepEqual(Object.fromEntries(archives.map((a) => [a.id, a.folder])), { 'in-字节': '求职', 'in-二面': '求职/二面' });
+  assert.equal((await (await get('in-字节')).json()).archive.content, 'keep');
+});
+
+test('removing a folder is refused, with nothing moved, when the level above has a same-named folder', async () => {
+  await mkdir('A');
+  await mkdir('Shared', 'A');
+  await mkdir('B', 'A');
+  await mkdir('Shared', 'A/B');
+  await create({ title: 'Doc', folder: 'A/B' });
+  assert.equal((await folders.DELETE(req('DELETE', { name: 'A/B' }))).status, 409);
+  assert.ok(exists('A', 'B', 'doc.md'));
+  assert.ok(exists('A', 'B', 'Shared'));
+
+  // A child named like the folder itself is fine: it takes the folder's place.
+  await mkdir('Same', 'A');
+  await mkdir('Same', 'A/Same');
+  await create({ title: 'Inner', folder: 'A/Same/Same' });
+  assert.equal((await folders.DELETE(req('DELETE', { name: 'A/Same' }))).status, 200);
+  assert.equal((await (await get('inner')).json()).archive.folder, 'A/Same');
+});
+
+test('folder paths cannot escape the archive at any level', async () => {
+  await mkdir('A');
+  await create({ title: 'Doc' });
+  for (const parent of ['../x', 'A/..', 'A/../A', '/A', 'A//B', 'A\\B', 'C:']) {
+    assert.ok([400, 404].includes((await mkdir('x', parent)).status), JSON.stringify(parent));
+  }
+  for (const folder of ['A/..', '../A', 'A/./x', 'A/']) assert.equal((await put('doc', { folder })).status, 400, folder);
+  for (const name of ['A/..', '..', 'A/../..']) assert.ok([400, 404].includes((await folders.DELETE(req('DELETE', { name }))).status), name);
+  assert.deepEqual(fs.readdirSync(root).sort(), ['archive', 'todo']);
+  assert.deepEqual(fs.readdirSync(archiveDir).sort(), ['A', 'doc.md']);
 });
