@@ -8,10 +8,14 @@ export interface ArchiveItem {
   content: string;
   createdAt: string;
   originalDate?: string;
+  /** The folder the document is filed under; '' is the top level. */
+  folder: string;
 }
 
 interface ArchiveContextType {
   archives: ArchiveItem[];
+  /** Every folder, including empty ones. */
+  folders: string[];
   selectedArchive: ArchiveItem | null;
   currentContent: string;
   isLoading: boolean;
@@ -20,7 +24,13 @@ interface ArchiveContextType {
   selectArchive: (id: string) => void;
   updateContent: (content: string) => void;
   updateTitle: (id: string, title: string) => Promise<void>;
-  createNewArchive: (title: string) => Promise<void>;
+  createNewArchive: (title: string, folder?: string) => Promise<void>;
+  /** File a document under a folder, or under '' for the top level. Its id does not change. */
+  moveArchive: (id: string, folder: string) => Promise<void>;
+  createFolder: (name: string) => Promise<void>;
+  renameFolder: (name: string, newName: string) => Promise<void>;
+  /** Removes the folder; its documents go back to the top level. */
+  deleteFolder: (name: string) => Promise<void>;
   deleteArchive: (id: string) => Promise<void>;
   saveNow: () => Promise<void>;
   /** Re-read from disk after documents were created or edited elsewhere, e.g. from a to-do task. */
@@ -31,6 +41,7 @@ const ArchiveContext = createContext<ArchiveContextType | undefined>(undefined);
 
 export function ArchiveProvider({ children }: { children: React.ReactNode }) {
   const [archives, setArchives] = useState<ArchiveItem[]>([]);
+  const [folders, setFolders] = useState<string[]>([]);
   const [selectedArchive, setSelectedArchive] = useState<ArchiveItem | null>(null);
   const [currentContent, setCurrentContent] = useState('');
   const [isLoading, setIsLoading] = useState(true);
@@ -45,6 +56,7 @@ export function ArchiveProvider({ children }: { children: React.ReactNode }) {
       if (response.ok) {
         const data = await response.json();
         setArchives(data.archives);
+        setFolders(data.folders ?? []);
       }
     } catch (err) {
       console.error('Error fetching archives:', err);
@@ -64,8 +76,9 @@ export function ArchiveProvider({ children }: { children: React.ReactNode }) {
   const reload = useCallback(async () => {
     const response = await fetch('/api/archive');
     if (!response.ok) return;
-    const data: { archives: ArchiveItem[] } = await response.json();
+    const data: { archives: ArchiveItem[]; folders?: string[] } = await response.json();
     setArchives(data.archives);
+    setFolders(data.folders ?? []);
     if (selectedArchive) {
       const fresh = data.archives.find(a => a.id === selectedArchive.id) ?? null;
       setSelectedArchive(fresh);
@@ -108,13 +121,16 @@ export function ArchiveProvider({ children }: { children: React.ReactNode }) {
         throw new Error('Failed to save archive');
       }
 
-      // Update local state
-      setArchives(archives.map(a =>
-        a.id === selectedArchive.id
+      // Update local state. Only the content is touched, and from the latest
+      // state, so a document moved to another folder while this save was in
+      // flight keeps its new folder.
+      const savedId = selectedArchive.id;
+      setArchives(list => list.map(a =>
+        a.id === savedId
           ? { ...a, content: currentContent }
           : a
       ));
-      setSelectedArchive({ ...selectedArchive, content: currentContent });
+      setSelectedArchive(current => (current?.id === savedId ? { ...current, content: currentContent } : current));
     } catch (err) {
       console.error('Error saving archive:', err);
       setError('Failed to save archive');
@@ -124,7 +140,7 @@ export function ArchiveProvider({ children }: { children: React.ReactNode }) {
   }, [selectedArchive, currentContent, archives, isSaving]);
 
   // Create new archive
-  const createNewArchive = useCallback(async (title: string) => {
+  const createNewArchive = useCallback(async (title: string, folder = '') => {
     try {
       const response = await fetch('/api/archive', {
         method: 'POST',
@@ -132,6 +148,7 @@ export function ArchiveProvider({ children }: { children: React.ReactNode }) {
         body: JSON.stringify({
           title,
           content: '',
+          folder,
         }),
       });
 
@@ -205,8 +222,49 @@ export function ArchiveProvider({ children }: { children: React.ReactNode }) {
     }
   }, [archives, selectedArchive]);
 
+  // The server's error text says what was wrong with a name, so pass it on.
+  const folderRequest = useCallback(async (method: string, body: object) => {
+    const response = await fetch('/api/archive/folders', {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error ?? 'Folder request failed');
+    setFolders(data.folders ?? []);
+  }, []);
+
+  const moveArchive = useCallback(async (id: string, folder: string) => {
+    const response = await fetch(`/api/archive/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ folder }),
+    });
+    if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error ?? 'Failed to move archive');
+    // Only the folder is taken from the answer: the text on screen may be
+    // newer than what is on disk, and moving must not roll it back.
+    setArchives((list) => list.map((a) => (a.id === id ? { ...a, folder } : a)));
+    setSelectedArchive((current) => (current?.id === id ? { ...current, folder } : current));
+  }, []);
+
+  const createFolder = useCallback((name: string) => folderRequest('POST', { name }), [folderRequest]);
+
+  const renameFolder = useCallback(async (name: string, newName: string) => {
+    await folderRequest('PUT', { name, newName });
+    const to = newName.trim().replace(/\s+/g, ' ');
+    setArchives((list) => list.map((a) => (a.folder === name ? { ...a, folder: to } : a)));
+    setSelectedArchive((current) => (current?.folder === name ? { ...current, folder: to } : current));
+  }, [folderRequest]);
+
+  const deleteFolder = useCallback(async (name: string) => {
+    await folderRequest('DELETE', { name });
+    setArchives((list) => list.map((a) => (a.folder === name ? { ...a, folder: '' } : a)));
+    setSelectedArchive((current) => (current?.folder === name ? { ...current, folder: '' } : current));
+  }, [folderRequest]);
+
   const value: ArchiveContextType = {
     archives,
+    folders,
     selectedArchive,
     currentContent,
     isLoading,
@@ -216,6 +274,10 @@ export function ArchiveProvider({ children }: { children: React.ReactNode }) {
     updateContent,
     updateTitle,
     createNewArchive,
+    moveArchive,
+    createFolder,
+    renameFolder,
+    deleteFolder,
     deleteArchive,
     saveNow,
     reload,

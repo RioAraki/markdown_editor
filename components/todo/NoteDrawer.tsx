@@ -70,7 +70,7 @@ function NotePicker({ taskText, attached, onClose }: { taskText: string; attache
 
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return archives.filter((a) => !attached.includes(a.id) && (!q || a.title.toLowerCase().includes(q))).slice(0, 50);
+    return archives.filter((a) => !attached.includes(a.id) && (!q || a.title.toLowerCase().includes(q) || a.folder.toLowerCase().includes(q))).slice(0, 50);
   }, [archives, attached, query]);
 
   const title = query.trim() || taskText.trim();
@@ -129,6 +129,7 @@ function NotePicker({ taskText, attached, onClose }: { taskText: string; attache
                   <button type="button" onClick={() => attachToOpenTask(a.id)} className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-stone-50">
                     <FileText className="h-3.5 w-3.5 shrink-0 text-stone-400" />
                     <span className="min-w-0 flex-1 truncate">{a.title}</span>
+                    {a.folder && <span className="shrink-0 truncate rounded bg-stone-100 px-1.5 text-xs text-stone-500">{a.folder}</span>}
                     <span className="shrink-0 text-xs text-stone-400">{a.createdAt.slice(0, 10)}</span>
                   </button>
                 </li>

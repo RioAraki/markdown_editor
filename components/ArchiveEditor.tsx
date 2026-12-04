@@ -125,6 +125,7 @@ export function ArchiveEditor() {
             {selectedArchive.title}
           </h2>
           <p className="text-sm text-gray-500">
+            {selectedArchive.folder && <span className="mr-2 rounded bg-amber-50 px-1.5 py-0.5 text-amber-800">{selectedArchive.folder}</span>}
             {format(new Date(selectedArchive.createdAt), 'MMM d, yyyy HH:mm')}
           </p>
         </div>
