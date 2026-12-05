@@ -41,6 +41,8 @@ const STYLE: StylesheetJson = [
 ];
 
 const MAX_ZOOM_ON_FIT = 1.3;
+/** Zoom per wheel pixel: a 100px mouse notch zooms about 20%, small trackpad deltas proportionally less. */
+const ZOOM_PER_PIXEL = Math.log(1.2) / 100;
 
 /**
  * The knowledge graph. `view` is fixed for embedded use (the reader's
@@ -65,8 +67,22 @@ export function KnowledgeGraph({ view: fixedView, search = '' }: { view?: GraphV
   // Create once.
   useEffect(() => {
     if (!host.current) return;
-    const cy = cytoscape({ container: host.current, style: STYLE, wheelSensitivity: 0.25, minZoom: 0.1, maxZoom: 2.5 });
+    const cy = cytoscape({ container: host.current, style: STYLE, minZoom: 0.1, maxZoom: 2.5 });
     cyRef.current = cy;
+
+    // Cytoscape guesses whether a wheel event is a mouse notch and then zooms
+    // under 3% per notch, so crossing the overview took hundreds of notches.
+    // Handle the wheel here instead, before it reaches Cytoscape.
+    const outer = host.current.parentElement!;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const px = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+      const step = Math.max(-300, Math.min(300, px));
+      const box = host.current!.getBoundingClientRect();
+      cy.zoom({ level: cy.zoom() * Math.exp(-step * ZOOM_PER_PIXEL), renderedPosition: { x: e.clientX - box.left, y: e.clientY - box.top } });
+    };
+    outer.addEventListener('wheel', onWheel, { capture: true, passive: false });
 
     cy.on('mouseover', 'node[kind="point"]', (evt) => {
       const hood = evt.target.closedNeighborhood();
@@ -87,7 +103,7 @@ export function KnowledgeGraph({ view: fixedView, search = '' }: { view?: GraphV
 
     const resize = new ResizeObserver(() => { cy.resize(); });
     resize.observe(host.current);
-    return () => { resize.disconnect(); cy.destroy(); cyRef.current = null; };
+    return () => { resize.disconnect(); outer.removeEventListener('wheel', onWheel, { capture: true }); cy.destroy(); cyRef.current = null; };
   }, []);
 
   // Full redraw: anything that changes which elements exist or where they go.

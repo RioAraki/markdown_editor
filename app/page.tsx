@@ -103,6 +103,8 @@ export default function Home() {
             right={right}
             leftCollapsed={collapsed}
             onToggleLeft={toggleCollapsed}
+            splitKey={activeTab === 'knowledge' ? 'knowledge-split' : undefined}
+            defaultSplit={0.68}
           />
           <NoteDrawer />
          </KnowledgeProvider>
