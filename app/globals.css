@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-@import 'highlight.js/styles/github.css';
+@import 'highlight.js/styles/github-dark.css';
 
 :root {
   --foreground-rgb: 0, 0, 0;
@@ -62,10 +62,12 @@ body {
   background-color: #f3f4f6;
 }
 
-/* Code block styles */
+/* Code styles: dark blocks and dark-on-grey inline code, for contrast.
+   Typography's pre colour assumes its own dark background, so both are set here. */
 .prose pre {
-  background-color: #f6f8fa;
-  border: 1px solid #e1e4e8;
+  background-color: #0d1117;
+  color: #e6edf3;
+  border: 1px solid #30363d;
   border-radius: 6px;
   padding: 16px;
   overflow-x: auto;
@@ -78,13 +80,22 @@ body {
   padding: 0;
   border: none;
   font-size: inherit;
+  font-weight: 400;
   color: inherit;
 }
 
 .prose :not(pre) > code {
-  background-color: rgba(175, 184, 193, 0.2);
+  background-color: #e7e5e4;
+  border: 1px solid #d6d3d1;
   border-radius: 4px;
-  padding: 0.2em 0.4em;
+  color: #1c1917;
+  padding: 0.1em 0.35em;
   font-size: 0.85em;
   font-weight: 500;
+}
+
+/* Typography wraps inline code in literal backticks. */
+.prose :not(pre) > code::before,
+.prose :not(pre) > code::after {
+  content: none;
 }
