@@ -100,7 +100,8 @@ test('the overview bundles lines between topics and draws the selected page\'s o
   assert.equal(graph.libraryEdges(points, edges, s, { ...opts, edgeMode: 'all' }).length, 3);
   assert.equal(graph.libraryEdges(points, edges, s, { ...opts, edgeMode: 'selected' }).length, 2);
 
-  const pos = graph.libraryPositions(points, edges, s, opts, { w: 900, h: 600 });
+  const { positions: pos, titles } = graph.libraryPositions(points, edges, s, opts, { w: 900, h: 600 });
+  assert.ok(titles.domain > 0 && titles.topic > 0);
   assert.deepEqual(Object.keys(pos).sort(), ['a', 'b', 'c', 'd']);
   assert.ok(pos.a.y < pos.b.y, 'a is read before b, so it sits in a higher row');
 });

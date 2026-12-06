@@ -61,7 +61,10 @@ export interface GraphOptions {
 
 interface El { data: Record<string, unknown>; classes?: string }
 
-export const labelWidth = (s: string) => Math.max(60, [...s].reduce((w, ch) => w + (ch.charCodeAt(0) > 255 ? 13 : 7.2), 0) + 18);
+/** Width of a line of text at `px`, counting CJK characters as square and the rest as 0.6 wide. */
+export const textWidth = (s: string, px: number) => [...s].reduce((w, ch) => w + (ch.charCodeAt(0) > 255 ? px : px * 0.6), 0);
+/** Width of a point box, sized for its 13px title. */
+export const labelWidth = (s: string) => Math.max(60, textWidth(s, 14) + 20);
 
 export function visibleEdges(edges: Edge[], o: GraphOptions) {
   return edges.filter((e) => o.types.has(e.type) && (o.showInferred || !e.inferred));
@@ -192,7 +195,18 @@ export function elementsFor(points: PointSummary[], edges: Edge[], s: Structure,
 // packed into their domain and domains into the canvas, choosing the packing
 // that can be shown at the largest zoom.
 
-const GAP = 14, ROW = 40, TOPIC_PAD = 10, TOPIC_LABEL = 20, DOMAIN_PAD = 14, DOMAIN_LABEL = 26;
+const GAP = 14, ROW = 46, POINT_H = 30, TOPIC_PAD = 10, DOMAIN_PAD = 14, TOPIC_GAP = 32, DOMAIN_GAP = 72;
+
+/**
+ * Domain and topic titles keep a fixed size on screen (`px`) while zooming,
+ * but never grow past the band the layout reserved for them (`max`, in graph
+ * units), so zoomed far out they shrink instead of covering their neighbours.
+ */
+export const TITLE = { domain: { px: 17, max: 96 }, topic: { px: 13, max: 80 } } as const;
+export interface TitleSizes { domain: number; topic: number }
+export const titleSize = (px: number, max: number, zoom: number) => Math.min(px / zoom, max);
+const band = (font: number) => Math.ceil(font * 1.3) + 6;
+const titleWidth = (s: string, font: number) => textWidth(s, font) * 1.08 + 16;
 
 interface Box { w: number; h: number }
 
@@ -233,7 +247,8 @@ export function readingOrder(ids: string[], edges: Edge[]): string[] {
   return order;
 }
 
-function topicBlock(ids: string[], titles: Map<string, string>, edges: Edge[]) {
+/** Points of one topic in rows by reading depth, relative to the block's top left. */
+function topicRows(ids: string[], titles: Map<string, string>, edges: Edge[]) {
   const inside = new Set(ids);
   const level = new Map(ids.map((id) => [id, 0]));
   const internal = edges.filter((e) => ORDERED.has(e.type) && inside.has(e.source) && inside.has(e.target));
@@ -248,31 +263,60 @@ function topicBlock(ids: string[], titles: Map<string, string>, edges: Edge[]) {
   const pos = new Map<string, { x: number; y: number }>();
   dense.forEach((r, i) => {
     let x = (w - rowWidths[i]) / 2;
-    for (const id of r) { const nw = labelWidth(titles.get(id)!); pos.set(id, { x: x + nw / 2, y: i * ROW + 13 }); x += nw + GAP; }
+    for (const id of r) { const nw = labelWidth(titles.get(id)!); pos.set(id, { x: x + nw / 2, y: i * ROW + POINT_H / 2 }); x += nw + GAP; }
   });
-  return { pos, w: w + TOPIC_PAD * 2, h: dense.length * ROW - (ROW - 26) + TOPIC_PAD * 2 + TOPIC_LABEL };
+  return { pos, w, h: dense.length * ROW - (ROW - POINT_H) };
 }
 
-export function libraryPositions(points: PointSummary[], edges: Edge[], s: Structure, o: GraphOptions, canvas: Box) {
+type Pos = Record<string, { x: number; y: number }>;
+
+/**
+ * Positions for the whole-library view, and the title sizes it reserved room
+ * for. Titles are sized for the zoom the layout will be shown at, and that zoom
+ * depends on the room the titles take, so the two are settled by iterating.
+ */
+export function libraryPositions(points: PointSummary[], edges: Edge[], s: Structure, o: GraphOptions, canvas: Box): { positions: Pos; titles: TitleSizes } {
   const visible = visibleEdges(edges, o);
   const titles = new Map(points.map((p) => [p.id, p.title]));
-  const fit = (w: number, h: number) => Math.min((canvas.w - 40) / w, (canvas.h - 40) / h);
   const byTopic = new Map<string, string[]>();
   for (const p of points) { const t = s.topicOf(p); byTopic.set(t, [...(byTopic.get(t) ?? []), p.id]); }
+  const rows = new Map([...byTopic].map(([t, ids]) => [t, topicRows(ids, titles, visible)]));
 
-  type TopicBlock = { tk: string; pos: Map<string, { x: number; y: number }>; w: number; h: number };
+  let zoom = 0.3;
+  let result: { positions: Pos; titles: TitleSizes } = { positions: {}, titles: { domain: TITLE.domain.max, topic: TITLE.topic.max } };
+  for (let round = 0; round < 4; round++) {
+    const sizes = { domain: titleSize(TITLE.domain.px, TITLE.domain.max, zoom), topic: titleSize(TITLE.topic.px, TITLE.topic.max, zoom) };
+    const laid = layoutLibrary(s, o, rows, sizes, canvas);
+    if (!laid) return result;
+    result = { positions: laid.positions, titles: sizes };
+    if (Math.abs(laid.zoom - zoom) < 0.005) break;
+    zoom = laid.zoom;
+  }
+  return result;
+}
+
+type Rows = ReturnType<typeof topicRows>;
+
+function layoutLibrary(s: Structure, o: GraphOptions, rows: Map<string, Rows>, sizes: TitleSizes, canvas: Box) {
+  const fit = (w: number, h: number) => Math.min((canvas.w - 40) / w, (canvas.h - 40) / h);
+  const topicBand = band(sizes.topic), domainBand = band(sizes.domain);
+
+  type TopicBlock = { tk: string; inner: Rows | null; w: number; h: number };
   type DomainShape = { blocks: TopicBlock[]; packed: ReturnType<typeof shelfPack>; w: number; h: number };
   const options: DomainShape[][] = [];
   for (const d of s.domains.values()) {
-    const blocks: TopicBlock[] = [...s.topics.values()].filter((t) => t.domain === d.id && byTopic.has(t.id)).map((t) => {
-      if (o.collapse) return { tk: t.id, pos: new Map(), w: labelWidth(`${t.title} · 00`) + 10, h: 34 };
-      return { tk: t.id, ...topicBlock(byTopic.get(t.id)!, titles, visible) };
+    const blocks: TopicBlock[] = [...s.topics.values()].filter((t) => t.domain === d.id && rows.has(t.id)).map((t) => {
+      if (o.collapse) return { tk: t.id, inner: null, w: labelWidth(`${t.title} · 00`) + 10, h: 34 };
+      const inner = rows.get(t.id)!;
+      // A topic is at least as wide as its title, so titles never run into the next box.
+      return { tk: t.id, inner, w: Math.max(inner.w + TOPIC_PAD * 2, titleWidth(t.title, sizes.topic)), h: inner.h + TOPIC_PAD * 2 + topicBand };
     });
     if (!blocks.length) continue;
     blocks.sort((a, b) => b.h - a.h);
-    const shapes = candidateWidths(blocks, GAP * 2).map((width) => {
-      const packed = shelfPack(blocks, width, GAP * 2);
-      return { blocks, packed, w: packed.w + DOMAIN_PAD * 2, h: packed.h + DOMAIN_PAD * 2 + DOMAIN_LABEL };
+    const minW = titleWidth(d.title, sizes.domain);
+    const shapes = candidateWidths(blocks, TOPIC_GAP).map((width) => {
+      const packed = shelfPack(blocks, width, TOPIC_GAP);
+      return { blocks, packed, w: Math.max(packed.w + DOMAIN_PAD * 2, minW), h: packed.h + DOMAIN_PAD * 2 + domainBand };
     });
     // Keep a handful of distinct shapes, spread over the range, so the search stays small.
     const distinct = shapes.filter((sh, i) => i === 0 || sh.w !== shapes[i - 1].w);
@@ -284,8 +328,8 @@ export function libraryPositions(points: PointSummary[], edges: Edge[], s: Struc
   const combos = options.reduce((n, opts) => n * opts.length, 1);
   const tryItems = (chosen: DomainShape[]) => {
     const items = [...chosen].sort((a, b) => b.h - a.h);
-    for (const width of candidateWidths(items, GAP * 3)) {
-      const packed = shelfPack(items, width, GAP * 3);
+    for (const width of candidateWidths(items, DOMAIN_GAP)) {
+      const packed = shelfPack(items, width, DOMAIN_GAP);
       const score = fit(packed.w, packed.h);
       if (!best || score > best.score) best = { score, items, packed };
     }
@@ -300,19 +344,21 @@ export function libraryPositions(points: PointSummary[], edges: Edge[], s: Struc
     // Too many domains to try every combination: give each its squarest shape.
     tryItems(options.map((opts) => opts.reduce((a, b) => (Math.abs(a.w - a.h) < Math.abs(b.w - b.h) ? a : b))));
   }
+  if (!best) return null;
 
-  const positions: Record<string, { x: number; y: number }> = {};
-  if (!best) return positions;
-  const { items, packed } = best as { items: DomainShape[]; packed: ReturnType<typeof shelfPack> };
+  const positions: Pos = {};
+  const { items, packed, score } = best as { items: DomainShape[]; packed: ReturnType<typeof shelfPack>; score: number };
   items.forEach((d, i) => {
-    const ox = packed.at[i].x + DOMAIN_PAD, oy = packed.at[i].y + DOMAIN_PAD + DOMAIN_LABEL;
+    const contentW = d.w - DOMAIN_PAD * 2;
+    const ox = packed.at[i].x + DOMAIN_PAD + (contentW - d.packed.w) / 2, oy = packed.at[i].y + DOMAIN_PAD + domainBand;
     d.blocks.forEach((b, j) => {
       const bx = ox + d.packed.at[j].x, by = oy + d.packed.at[j].y;
-      if (o.collapse) positions[`t:${b.tk}`] = { x: bx + b.w / 2, y: by + b.h / 2 };
-      else for (const [id, p] of b.pos) positions[id] = { x: bx + TOPIC_PAD + p.x, y: by + TOPIC_LABEL + TOPIC_PAD + p.y };
+      if (!b.inner) { positions[`t:${b.tk}`] = { x: bx + b.w / 2, y: by + b.h / 2 }; return; }
+      const left = bx + (b.w - b.inner.w) / 2;
+      for (const [id, p] of b.inner.pos) positions[id] = { x: left + p.x, y: by + topicBand + TOPIC_PAD + p.y };
     });
   });
-  return positions;
+  return { positions, zoom: score };
 }
 
 /** A page's neighbours, grouped the way the page panel lists them. */

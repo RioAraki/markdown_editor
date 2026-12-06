@@ -4,13 +4,13 @@ import React, { useEffect, useRef } from 'react';
 import cytoscape, { type Core, type StylesheetJson } from 'cytoscape';
 import fcose from 'cytoscape-fcose';
 import { useKnowledge } from '@/contexts/KnowledgeContext';
-import { elementsFor, libraryEdges, libraryPositions, type GraphOptions, type GraphView } from '@/lib/knowledgeGraph';
+import { elementsFor, libraryEdges, libraryPositions, TITLE, titleSize, type GraphOptions, type GraphView, type TitleSizes } from '@/lib/knowledgeGraph';
 
 cytoscape.use(fcose);
 
 const STYLE: StylesheetJson = [
   { selector: 'node[kind="point"]', style: {
-    shape: 'round-rectangle', width: 'data(w)', height: 26, label: 'data(label)', 'font-size': 12, color: '#1c1917',
+    shape: 'round-rectangle', width: 'data(w)', height: 30, label: 'data(label)', 'font-size': 13, color: '#1c1917',
     'text-valign': 'center', 'text-halign': 'center', 'background-color': 'data(tint)', 'border-width': 1.5,
     'border-color': 'data(color)', 'min-zoomed-font-size': 7 } },
   { selector: 'node[kind="topic"]', style: {
@@ -41,6 +41,8 @@ const STYLE: StylesheetJson = [
 ];
 
 const MAX_ZOOM_ON_FIT = 1.3;
+/** Title caps for the force-laid views, which reserve no room for titles. */
+const SMALL_TITLES: TitleSizes = { domain: 18, topic: 16 };
 /** Zoom per wheel pixel: a 100px mouse notch zooms about 20%, small trackpad deltas proportionally less. */
 const ZOOM_PER_PIXEL = Math.log(1.2) / 100;
 
@@ -52,6 +54,8 @@ export function KnowledgeGraph({ view: fixedView, search = '' }: { view?: GraphV
   const k = useKnowledge();
   const host = useRef<HTMLDivElement>(null);
   const cyRef = useRef<Core | null>(null);
+  // The largest title sizes the current layout has room for.
+  const titleCaps = useRef<TitleSizes>(SMALL_TITLES);
   // Latest values for the event handlers, which are bound once.
   const live = useRef(k);
   live.current = k;
@@ -83,6 +87,7 @@ export function KnowledgeGraph({ view: fixedView, search = '' }: { view?: GraphV
       cy.zoom({ level: cy.zoom() * Math.exp(-step * ZOOM_PER_PIXEL), renderedPosition: { x: e.clientX - box.left, y: e.clientY - box.top } });
     };
     outer.addEventListener('wheel', onWheel, { capture: true, passive: false });
+    cy.on('zoom', () => sizeTitles(cy, titleCaps.current));
 
     cy.on('mouseover', 'node[kind="point"]', (evt) => {
       const hood = evt.target.closedNeighborhood();
@@ -121,21 +126,21 @@ export function KnowledgeGraph({ view: fixedView, search = '' }: { view?: GraphV
     cy.elements().remove();
     cy.add(elementsFor(k.index.points, k.index.edges, k.structure, o) as cytoscape.ElementDefinition[]);
     if (o.view === 'all') {
-      const positions = libraryPositions(k.index.points, k.index.edges, k.structure, o, { w: cy.width(), h: cy.height() });
+      const { positions, titles } = libraryPositions(k.index.points, k.index.edges, k.structure, o, { w: cy.width(), h: cy.height() });
+      titleCaps.current = titles;
       cy.layout({ name: 'preset', positions: (n: cytoscape.NodeSingular) => positions[n.id()], fit: true, padding: 20, animate: false } as cytoscape.LayoutOptions).run();
     } else if (cy.nodes().length) {
+      titleCaps.current = SMALL_TITLES;
       cy.layout({
         name: 'fcose', quality: 'proof', randomize: true, animate: false, nodeRepulsion: () => 6000,
         idealEdgeLength: () => (o.view === 'local' ? 110 : 70), edgeElasticity: () => 0.4, nestingFactor: 0.1, gravity: 0.6,
         numIter: 3000, nodeSeparation: 40, packComponents: true, fit: true, padding: 30,
       } as cytoscape.LayoutOptions).run();
     }
-    // Topic and domain names must stay readable when the overview is zoomed far out.
-    const z = cy.zoom();
-    cy.nodes('[kind="topic"]').data('tfs', Math.round(Math.max(12, 12 / z)));
-    cy.nodes('[kind="domain"]').data('dfs', Math.round(Math.max(15, 15 / z)));
-    // Box sizes change with those labels, so fit again now that they are final.
+    sizeTitles(cy, titleCaps.current);
+    // Box sizes change with the titles, so fit again now that they are final.
     cy.fit(undefined, o.view === 'all' ? 20 : 30);
+    sizeTitles(cy, titleCaps.current);
     if (cy.zoom() > MAX_ZOOM_ON_FIT) { cy.zoom(MAX_ZOOM_ON_FIT); cy.center(); }
     markSelected(cy, o);
   }, [layoutKey]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -175,6 +180,16 @@ export function KnowledgeGraph({ view: fixedView, search = '' }: { view?: GraphV
       </button>
     </div>
   );
+}
+
+/** Titles keep a constant size on screen, up to the room the layout left for them. */
+function sizeTitles(cy: Core, caps: TitleSizes) {
+  const z = cy.zoom();
+  const dfs = titleSize(TITLE.domain.px, caps.domain, z), tfs = titleSize(TITLE.topic.px, caps.topic, z);
+  cy.batch(() => {
+    cy.nodes('[kind="domain"]').data('dfs', dfs);
+    cy.nodes('[kind="topic"]').data('tfs', tfs);
+  });
 }
 
 function markSelected(cy: Core, o: GraphOptions) {
