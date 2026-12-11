@@ -5,6 +5,7 @@ import { BookOpen } from 'lucide-react';
 import { useKnowledge } from '@/contexts/KnowledgeContext';
 import { readingOrder } from '@/lib/knowledgeGraph';
 import { NeighbourList } from './NeighbourList';
+import { PageHistory } from './KnowledgeLog';
 
 /** The right pane in map mode: a quick look at the selected page or topic. */
 export function KnowledgePreview() {
@@ -65,6 +66,12 @@ export function KnowledgePreview() {
       <div className="mt-5 text-sm font-semibold">相邻知识</div>
       <div className="mt-1"><NeighbourList id={p.id} /></div>
       <p className="mt-5 text-xs text-stone-400">更新于 {p.updated || '—'} · 来自 {p.sources.length} 段对话</p>
+      {k.changes && (
+        <div className="mt-3 text-xs text-stone-500">
+          <div className="font-semibold text-stone-600">变更记录</div>
+          <PageHistory id={p.id} />
+        </div>
+      )}
     </div>
   );
 }

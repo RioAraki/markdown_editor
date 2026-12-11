@@ -6,6 +6,7 @@ import {
   edgesOf, parsePoint, problemsOf, replaceRelations,
   type Edge, type Point, type Problem, type Relation, type Taxonomy,
 } from '@shared/knowledge/model';
+import { parseChanges, type Change } from '@shared/knowledge/changes';
 
 /**
  * The knowledge base the nightly extraction writes (data/knowledge). The editor
@@ -64,6 +65,12 @@ export function loadSource(name: string): string | null {
   if (!/^[\w.-]+$/.test(name)) return null;
   const file = path.join(KB(), 'sources', `${name}.md`);
   return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
+}
+
+/** The change log the extraction run appends to, oldest first. */
+export function loadChanges(): Change[] {
+  const file = path.join(KB(), 'changes.jsonl');
+  return fs.existsSync(file) ? parseChanges(fs.readFileSync(file, 'utf8')) : [];
 }
 
 /**

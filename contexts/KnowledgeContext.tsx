@@ -2,11 +2,12 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { EdgeType, Point, RelationType } from '@shared/knowledge/model';
+import type { Change } from '@shared/knowledge/changes';
 import type { KnowledgeIndex } from '@/lib/knowledgeFileSystem';
 import { EDGE_TYPES, structure, type EdgeMode, type GraphView, type Structure } from '@/lib/knowledgeGraph';
 
-/** map: browse the graph, with a preview beside it. page: read one page in full. */
-export type Mode = 'map' | 'page';
+/** map: browse the graph, with a preview beside it. page: read one page in full. log: what each run changed. */
+export type Mode = 'map' | 'page' | 'log';
 
 interface Prefs {
   view: GraphView;
@@ -37,6 +38,10 @@ interface KnowledgeValue {
   selectTopic: (topicId: string) => void;
   open: (id: string) => void;
   backToMap: () => void;
+  openLog: () => void;
+  /** Where the reader's back button goes: the map, or the log it was opened from. */
+  back: () => void;
+  backTo: 'map' | 'log';
 
   prefs: Prefs;
   setPrefs: (change: Partial<Prefs>) => void;
@@ -46,6 +51,13 @@ interface KnowledgeValue {
   page: Point | null;
   pageError: string | null;
   changeRelation: (owner: string, type: RelationType, to: string, action: 'confirm' | 'remove') => Promise<void>;
+
+  /** The change log, loaded when the log or a page is opened. */
+  changes: Change[] | null;
+  changesError: string | null;
+  /** The log's filter, kept here so a page's history can open the log filtered to it. */
+  logQuery: string;
+  setLogQuery: (q: string) => void;
 }
 
 const KnowledgeContext = createContext<KnowledgeValue | null>(null);
@@ -68,6 +80,10 @@ export function KnowledgeProvider({ children, active }: { children: React.ReactN
   const [prefs, setPrefsState] = useState<Prefs>(DEFAULT_PREFS);
   const [page, setPage] = useState<Point | null>(null);
   const [pageError, setPageError] = useState<string | null>(null);
+  const [backTo, setBackTo] = useState<'map' | 'log'>('map');
+  const [changes, setChanges] = useState<Change[] | null>(null);
+  const [changesError, setChangesError] = useState<string | null>(null);
+  const [logQuery, setLogQuery] = useState('');
 
   useEffect(() => {
     try { setPrefsState({ ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') }); } catch { /* defaults */ }
@@ -106,8 +122,24 @@ export function KnowledgeProvider({ children, active }: { children: React.ReactN
     if (p && struct) setTopic(struct.topicOf(p));
   }, [index, struct]);
   const selectTopic = useCallback((topicId: string) => { setTopic(topicId); setFocus('topic'); }, []);
-  const open = useCallback((id: string) => { select(id); setMode('page'); }, [select]);
+  const open = useCallback((id: string) => {
+    select(id);
+    if (mode !== 'page') setBackTo(mode);
+    setMode('page');
+  }, [select, mode]);
   const backToMap = useCallback(() => setMode('map'), []);
+  const openLog = useCallback(() => setMode('log'), []);
+  const back = useCallback(() => setMode(backTo), [backTo]);
+
+  // Read again on every visit: a run may have finished since.
+  useEffect(() => {
+    if (!active || mode === 'map') return;
+    let stale = false;
+    request<{ changes: Change[] }>('/api/knowledge/changes')
+      .then((b) => { if (!stale) { setChanges(b.changes); setChangesError(null); } })
+      .catch((e) => { if (!stale) setChangesError(e instanceof Error ? e.message : '加载失败'); });
+    return () => { stale = true; };
+  }, [active, mode]);
 
   // The reader needs the page body, which the index leaves out.
   useEffect(() => {
@@ -131,9 +163,10 @@ export function KnowledgeProvider({ children, active }: { children: React.ReactN
 
   const value = useMemo<KnowledgeValue>(() => ({
     index, structure: struct, error, isLoading, reload,
-    mode, selected, topic, focus, select, selectTopic, open, backToMap,
-    prefs, setPrefs, types, page, pageError, changeRelation,
-  }), [index, struct, error, isLoading, reload, mode, selected, topic, focus, select, selectTopic, open, backToMap, prefs, setPrefs, types, page, pageError, changeRelation]);
+    mode, selected, topic, focus, select, selectTopic, open, backToMap, openLog, back, backTo,
+    prefs, setPrefs, types, page, pageError, changeRelation, changes, changesError, logQuery, setLogQuery,
+  }), [index, struct, error, isLoading, reload, mode, selected, topic, focus, select, selectTopic, open, backToMap, openLog, back, backTo,
+    prefs, setPrefs, types, page, pageError, changeRelation, changes, changesError, logQuery]);
 
   return <KnowledgeContext.Provider value={value}>{children}</KnowledgeContext.Provider>;
 }
