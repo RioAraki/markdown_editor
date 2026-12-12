@@ -6,6 +6,7 @@ import type { EdgeType } from '@shared/knowledge/model';
 import { useKnowledge } from '@/contexts/KnowledgeContext';
 import { EDGE_TYPES, type EdgeMode, type GraphView } from '@/lib/knowledgeGraph';
 import { KnowledgeGraph } from './KnowledgeGraph';
+import { lastRunTrouble } from './KnowledgeLog';
 
 const VIEWS: [GraphView, string][] = [['all', '全库'], ['topic', '主题'], ['local', '本页']];
 const EDGE_MODES: [EdgeMode, string][] = [['selected', '选中'], ['topic', '跨主题'], ['all', '全部']];
@@ -15,6 +16,7 @@ export function KnowledgeMap() {
   const k = useKnowledge();
   const [search, setSearch] = useState('');
   const { prefs } = k;
+  const trouble = lastRunTrouble(k.changes);
   const segmented = (on: boolean, first: boolean) =>
     `px-2.5 py-1 ${first ? '' : 'border-l border-stone-300'} ${on ? 'bg-indigo-600 text-white' : 'hover:bg-stone-50'}`;
 
@@ -68,9 +70,10 @@ export function KnowledgeMap() {
         <label className="flex items-center gap-1 text-stone-600"><input type="checkbox" checked={prefs.showInferred} onChange={(e) => k.setPrefs({ showInferred: e.target.checked })} /> 显示推断</label>
         <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="搜索知识点"
           className="ml-auto w-40 rounded-md border border-stone-300 px-2 py-1" />
-        <button type="button" onClick={k.openLog} title="每次自动提取新建和更新了哪些知识点"
-          className="flex items-center rounded-md border border-stone-300 px-2 py-1 text-stone-700 hover:bg-stone-50">
+        <button type="button" onClick={k.openLog} title={trouble ?? '每次自动提取新建和更新了哪些知识点'}
+          className="relative flex items-center rounded-md border border-stone-300 px-2 py-1 text-stone-700 hover:bg-stone-50">
           <History className="mr-1 h-4 w-4" />更新日志
+          {trouble && <span aria-label={trouble} className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" />}
         </button>
       </div>
 

@@ -21,12 +21,23 @@ function runsOf(changes: Change[]): Run[] {
 
 const time = (at: string) => at.slice(11, 16);
 
+/** What went wrong in the latest run, in one sentence, or null if it went fine. */
+export function lastRunTrouble(changes: Change[] | null): string | null {
+  const last = changes?.filter((c): c is RunChange => c.kind === 'run').at(-1);
+  if (!last) return null;
+  const parts = [];
+  if (last.failures) parts.push(`${last.failures} 个失败`);
+  if (last.pending) parts.push(`还有 ${last.pending} 轮对话没处理，下一次运行会重试`);
+  return parts.length ? `最近一次运行（${last.run.slice(0, 16)}）${parts.join('，')}` : null;
+}
+
 /** The middle pane in log mode: what each nightly run added and changed, by day. */
 export function KnowledgeLog() {
   const k = useKnowledge();
   const [source, setSource] = useState<string | null>(null);
   const [hideIdle, setHideIdle] = useState(false);
   const query = k.logQuery.trim().toLowerCase();
+  const trouble = lastRunTrouble(k.changes);
   const titles = useMemo(() => new Map(k.index?.points.map((p) => [p.id, p.title]) ?? []), [k.index]);
 
   const days = useMemo(() => {
@@ -55,6 +66,11 @@ export function KnowledgeLog() {
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+        {trouble && !query && (
+          <p className="mb-3 flex items-center gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            <AlertCircle className="h-4 w-4 shrink-0" />{trouble}
+          </p>
+        )}
         {k.changesError && !k.changes ? (
           <p className="flex items-center gap-2 text-sm text-red-600"><AlertCircle className="h-4 w-4" />没能读取更新日志：{k.changesError}</p>
         ) : !k.changes ? (
@@ -88,16 +104,19 @@ export function KnowledgeLog() {
 
 function RunBlock({ run, titles, onSource }: { run: Run; titles: Map<string, string>; onSource: (name: string) => void }) {
   const s = run.summary;
+  const bad = !!(s?.failures || s?.errors.length);
   return (
-    <div className="mt-3">
+    <div className={`mt-3 ${bad ? '-mx-2 rounded-md border-l-4 border-red-400 bg-red-50/40 px-2 py-1.5' : ''}`}>
       <div className="flex flex-wrap items-baseline gap-x-2 text-xs text-stone-500">
-        <span className="font-semibold text-stone-700">{time(run.id)} 运行</span>
+        <span className={`font-semibold ${bad ? 'text-red-700' : 'text-stone-700'}`}>{time(run.id)} 运行</span>
+        {s?.attempt && s.attempt > 1 && <span className="rounded bg-amber-100 px-1 text-amber-800">当晚第 {s.attempt} 次（补跑）</span>}
         {s ? (
-          <span>{s.segments} 段 · {s.failures ? <span className="text-red-600">{s.failures} 个失败 · </span> : null}{s.minutes} 分钟 · 结束时共 {s.pages} 页{s.problems ? ` · ${s.problems} 个结构问题` : ''}</span>
+          <span>{s.segments} 段 · {s.failures ? <span className="text-red-600">{s.failures} 个失败 · </span> : null}{s.pending ? <span className="text-red-600">{s.pending} 轮待重试 · </span> : null}{s.minutes} 分钟 · 结束时共 {s.pages} 页{s.problems ? ` · ${s.problems} 个结构问题` : ''}</span>
         ) : <span className="text-amber-700">没有结束记录（运行中，或中途退出）</span>}
         {(s?.backfilled || run.segments.some((x) => x.backfilled)) && <span title="这次运行早于结构化日志，记录是从 log.md 和各页的出处推出来的，「更新」可能不全" className="rounded bg-stone-100 px-1">由 log.md 回填</span>}
       </div>
       {s?.errors.map((e, i) => <p key={i} className="mt-1 text-xs text-red-600">{e}</p>)}
+      {s?.retries?.map((e, i) => <p key={`r${i}`} className="mt-1 text-xs text-amber-700">{e}</p>)}
       <div className="mt-1.5 space-y-2">
         {run.segments.map((seg) => <SegmentCard key={seg.source + seg.at} seg={seg} titles={titles} onSource={onSource} />)}
       </div>

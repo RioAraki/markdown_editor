@@ -52,7 +52,7 @@ interface KnowledgeValue {
   pageError: string | null;
   changeRelation: (owner: string, type: RelationType, to: string, action: 'confirm' | 'remove') => Promise<void>;
 
-  /** The change log, loaded when the log or a page is opened. */
+  /** The change log, loaded with the tab and again on every change of mode. */
   changes: Change[] | null;
   changesError: string | null;
   /** The log's filter, kept here so a page's history can open the log filtered to it. */
@@ -131,9 +131,9 @@ export function KnowledgeProvider({ children, active }: { children: React.ReactN
   const openLog = useCallback(() => setMode('log'), []);
   const back = useCallback(() => setMode(backTo), [backTo]);
 
-  // Read again on every visit: a run may have finished since.
+  // Read again on every change of mode: a run may have finished since.
   useEffect(() => {
-    if (!active || mode === 'map') return;
+    if (!active) return;
     let stale = false;
     request<{ changes: Change[] }>('/api/knowledge/changes')
       .then((b) => { if (!stale) { setChanges(b.changes); setChangesError(null); } })
