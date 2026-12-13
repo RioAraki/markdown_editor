@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Menu } from 'lucide-react';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 
 const SPLIT_MIN = 0.25;
 const SPLIT_MAX = 0.85;
@@ -46,6 +47,9 @@ export function ThreeColumnLayout({
   const [split, setSplit, saveSplit] = useSplit(splitKey, defaultSplit);
   const middleRef = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState(false);
+  // Render the panes once, in the layout for this width. Hiding the other
+  // layout with CSS would still mount, and run, every pane twice.
+  const wide = useMediaQuery('(min-width: 768px)', true);
 
   // Drag the divider: the middle pane's left edge stays put, the pointer sets its right edge.
   const startDrag = (e: React.PointerEvent) => {
@@ -87,8 +91,9 @@ export function ThreeColumnLayout({
   return (
     <div className="h-screen overflow-hidden flex flex-col">
       {/* Tablet + desktop (md+): sidebar is a persistent column */}
+      {wide ? (
       <div
-        className={`hidden md:grid h-full overflow-hidden ${dragging ? 'select-none' : 'transition-all duration-300'} ${mdCols} ${lgCols}`}
+        className={`grid h-full overflow-hidden ${dragging ? 'select-none' : 'transition-all duration-300'} ${mdCols} ${lgCols}`}
         style={splitStyle}
       >
         <div className="border-r border-gray-200 h-full overflow-y-auto">
@@ -113,9 +118,9 @@ export function ThreeColumnLayout({
           </div>
         )}
       </div>
-
-      {/* Phone (<md): editor is full-width; sidebar is an overlay drawer when expanded */}
-      <div className="md:hidden h-full overflow-hidden relative">
+      ) : (
+      /* Phone (<md): editor is full-width; sidebar is an overlay drawer when expanded */
+      <div className="h-full overflow-hidden relative">
         <div className="h-full">{middle}</div>
 
         {/* Hamburger button (visible when sidebar is collapsed/hidden) */}
@@ -143,6 +148,7 @@ export function ThreeColumnLayout({
           </>
         )}
       </div>
+      )}
     </div>
   );
 }
